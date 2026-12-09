@@ -362,6 +362,38 @@
                 </div>
             </section>
 
+            <!-- Card 6: Relatórios do Mês / Quinzena -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                        <span>📈</span>
+                        <span>Relatórios — Mês / Quinzena</span>
+                    </h2>
+                    <span id="reportPeriodLabel" class="px-3 py-1 rounded-full bg-indigo-100 text-indigo-800 text-xs font-extrabold"></span>
+                </div>
+                <p class="text-xs text-slate-500 mb-3">Conferência de tudo que foi pedido no período. Os pedidos vão para o histórico quando você limpa a refeição — nada se perde.</p>
+                <div class="flex flex-wrap gap-2 mb-3">
+                    <button type="button" onclick="setReportPeriod('quinzena1')" id="rp-quinzena1" class="px-3 py-1.5 rounded-full text-xs font-bold bg-indigo-600 text-white cursor-pointer">Quinzena 1–15</button>
+                    <button type="button" onclick="setReportPeriod('quinzena2')" id="rp-quinzena2" class="px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 cursor-pointer">Quinzena 16–fim</button>
+                    <button type="button" onclick="setReportPeriod('mes')" id="rp-mes" class="px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 cursor-pointer">Mês atual</button>
+                    <button type="button" onclick="setReportPeriod('mesAnterior')" id="rp-mesAnterior" class="px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 cursor-pointer">Mês passado</button>
+                </div>
+                <div id="periodReportContainer" class="space-y-2 text-sm"></div>
+                <textarea id="periodReportText" rows="8" readonly
+                    class="w-full mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-700 focus:outline-none custom-scrollbar leading-relaxed"></textarea>
+                <div class="grid grid-cols-2 gap-2.5 mt-3">
+                    <button type="button" onclick="sendPeriodReportWhatsApp()"
+                        class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5 cursor-pointer">
+                        <span>📲</span><span>Enviar relatório no WhatsApp</span>
+                    </button>
+                    <button type="button" onclick="savePeriodReportDrive()"
+                        class="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5 cursor-pointer">
+                        <span>💾</span><span>Salvar relatório no Drive</span>
+                    </button>
+                </div>
+                <p id="reportDriveStatus" class="text-[11px] text-slate-400 mt-2"></p>
+            </section>
+
         </div>
     </main>
 
@@ -619,6 +651,7 @@
             activeMeal: 'almoco',
             reportMode: 'full', // 'full' ou 'names'
             employees: [...defaultEmployeesList],
+            history: [], // pedidos arquivados (não somem ao limpar): base dos relatórios
             menus: JSON.parse(JSON.stringify(defaultMenus)),
             orders: {
                 cafe: [],
@@ -663,6 +696,7 @@
                         appState.date = parsed.date || '24/11/2026';
                         appState.activeMeal = parsed.activeMeal || 'almoco';
                         appState.reportMode = parsed.reportMode || 'full';
+                        if (Array.isArray(parsed.history)) appState.history = parsed.history;
                         if (Array.isArray(parsed.teams) && parsed.teams.length > 0) {
                             appState.teams = parsed.teams;
                         } else if (Array.isArray(parsed.employees) && parsed.employees.length > 0) {
@@ -1558,7 +1592,24 @@
             modal.classList.remove('flex');
         }
 
+        function teamOf(name){
+          if(!appState.teams) return "";
+          var tm = appState.teams.find(function(x){ return (x.members||[]).some(function(m){ return m.trim().toLowerCase() === (name||"").trim().toLowerCase(); }); });
+          return tm ? tm.name : "";
+        }
+        // Arquiva os pedidos antes de limpar: eles viram o histórico dos relatórios.
+        function archiveOrders(meal){
+          if(!appState.history) appState.history = [];
+          var seen = {};
+          appState.history.forEach(function(h){ if(h.id) seen[h.id]=true; });
+          (appState.orders[meal] || []).forEach(function(o){
+            if(o.id && seen[o.id]) return;
+            appState.history.push({ id: o.id, name: o.name, dish: o.dish, sides: o.sides||[], size: o.size||"", obs: o.obs||"", meal: meal, date: appState.date, team: teamOf(o.name), createdAt: o.createdAt || new Date().toISOString() });
+            if(o.id) seen[o.id]=true;
+          });
+        }
         function clearOrdersEverywhere(meal){
+          archiveOrders(meal);
           appState.orders[meal] = [];
           appState.clearedAt = new Date().toISOString();
           saveState();
@@ -1600,6 +1651,91 @@
         // =========================================================================
         // 11. RENDERIZAÇÃO GERAL E INICIALIZAÇÃO
         // =========================================================================
+
+        // =========================================================================
+        // RELATÓRIOS DO MÊS / QUINZENA (histórico de pedidos arquivados)
+        // =========================================================================
+        var reportPeriod = 'quinzena1';
+        function parseBRDate(s){ var p=(s||'').split('/'); return p.length===3 ? new Date(+p[2], +p[1]-1, +p[0]) : null; }
+        function reportRange(){
+          var now = new Date();
+          var y = now.getFullYear(), m = now.getMonth();
+          if(reportPeriod === 'mesAnterior'){ m -= 1; if(m < 0){ m = 11; y -= 1; } }
+          var start, end, label;
+          if(reportPeriod === 'quinzena1'){ start = new Date(y, m, 1); end = new Date(y, m, 15, 23, 59, 59); label = '01 a 15/' + String(m+1).padStart(2,'0') + '/' + y; }
+          else if(reportPeriod === 'quinzena2'){ start = new Date(y, m, 16); end = new Date(y, m+1, 0, 23, 59, 59); label = '16 a ' + end.getDate() + '/' + String(m+1).padStart(2,'0') + '/' + y; }
+          else { start = new Date(y, m, 1); end = new Date(y, m+1, 0, 23, 59, 59); label = 'Mês ' + String(m+1).padStart(2,'0') + '/' + y; }
+          return { start: start, end: end, label: label, key: y + '-' + String(m+1).padStart(2,'0') };
+        }
+        function setReportPeriod(p){ reportPeriod = p; renderPeriodReport(); }
+        function reportOrders(){
+          var r = reportRange();
+          var all = (appState.history || []).slice();
+          // Pedidos atuais (ainda não arquivados) também contam
+          ["cafe","almoco","janta"].forEach(function(meal){
+            (appState.orders[meal] || []).forEach(function(o){
+              if(!all.some(function(h){ return h.id === o.id; })) all.push({ id: o.id, name: o.name, dish: o.dish, meal: meal, date: appState.date, team: teamOf(o.name), createdAt: o.createdAt || "" });
+            });
+          });
+          return all.filter(function(o){ var d = parseBRDate(o.date); return d && d >= r.start && d <= r.end; });
+        }
+        function renderPeriodReport(){
+          var r = reportRange();
+          var list = reportOrders();
+          document.getElementById('reportPeriodLabel').textContent = r.label;
+          ['quinzena1','quinzena2','mes','mesAnterior'].forEach(function(p){
+            var b = document.getElementById('rp-' + p);
+            if(b){ b.className = 'px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer ' + (p === reportPeriod ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'); }
+          });
+          var box = document.getElementById('periodReportContainer');
+          if(!list.length){
+            box.innerHTML = '<p class="text-xs text-slate-400 italic">Nenhum pedido neste período ainda.</p>';
+            document.getElementById('periodReportText').value = 'Relatório ' + r.label + '\nNenhum pedido neste período.';
+            return;
+          }
+          var byDish = {}, byMeal = {}, byTeam = {}, byDay = {};
+          list.forEach(function(o){
+            byDish[o.dish] = (byDish[o.dish]||0)+1;
+            byMeal[o.meal] = (byMeal[o.meal]||0)+1;
+            var tm = o.team || 'Sem equipe'; byTeam[tm] = (byTeam[tm]||0)+1;
+            byDay[o.date] = (byDay[o.date]||0)+1;
+          });
+          var mealNames = { cafe: 'Café da manhã', almoco: 'Almoço', janta: 'Janta' };
+          function rows(map, label){ return Object.keys(map).sort(function(a,b){ return map[b]-map[a]; }).map(function(k){ return '<div class="flex justify-between text-xs"><span class="text-slate-600">'+escapeHtml(k)+'</span><b>'+map[k]+'</b></div>'; }).join(''); }
+          box.innerHTML =
+            '<div class="flex justify-between text-sm font-extrabold"><span>Total de marmitas</span><span>'+list.length+'</span></div>'
+            + '<div><p class="text-xs font-bold text-slate-500 mt-2 mb-1">Por refeição</p>' + rows(Object.keys(byMeal).reduce(function(a,k){ a[mealNames[k]||k]=byMeal[k]; return a; }, {})) + '</div>'
+            + '<div><p class="text-xs font-bold text-slate-500 mt-2 mb-1">Por prato</p>' + rows(byDish) + '</div>'
+            + '<div><p class="text-xs font-bold text-slate-500 mt-2 mb-1">Por equipe</p>' + rows(byTeam) + '</div>'
+            + '<div><p class="text-xs font-bold text-slate-500 mt-2 mb-1">Por dia</p>' + rows(byDay) + '</div>';
+          var lines = ['*RELATÓRIO DE REFEIÇÕES — ' + r.label + '*', '', 'Total de marmitas: ' + list.length, '', 'Por refeição:'];
+          Object.keys(byMeal).forEach(function(k){ lines.push('- ' + (mealNames[k]||k) + ': ' + byMeal[k]); });
+          lines.push('', 'Por prato:');
+          Object.keys(byDish).sort(function(a,b){ return byDish[b]-byDish[a]; }).forEach(function(k){ lines.push('- ' + k + ': ' + byDish[k]); });
+          lines.push('', 'Por equipe:');
+          Object.keys(byTeam).forEach(function(k){ lines.push('- ' + k + ': ' + byTeam[k]); });
+          lines.push('', 'Por dia:');
+          Object.keys(byDay).sort().forEach(function(k){ lines.push('- ' + k + ': ' + byDay[k]); });
+          document.getElementById('periodReportText').value = lines.join('\n');
+        }
+        function sendPeriodReportWhatsApp(){
+          var text = document.getElementById('periodReportText').value;
+          window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(text), '_blank');
+        }
+        function savePeriodReportDrive(){
+          var r = reportRange();
+          var list = reportOrders();
+          var payload = { month: r.key, label: r.label, total: list.length, generatedAt: new Date().toISOString(), orders: list };
+          document.getElementById('reportDriveStatus').textContent = 'Salvando na pasta Relatórios do Drive...';
+          fetch(ORDER_ENDPOINT, { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'saveReport', report: payload }) })
+            .then(function(res){ return res.json(); })
+            .then(function(out){
+              if(out && out.ok){ document.getElementById('reportDriveStatus').textContent = 'Relatório salvo no Drive em Relatórios/relatorio-' + r.key + '.json'; showToast('Relatório salvo no Drive!', '💾'); }
+              else document.getElementById('reportDriveStatus').textContent = 'Não foi possível salvar no Drive agora. Tente de novo.';
+            })
+            .catch(function(){ document.getElementById('reportDriveStatus').textContent = 'Sem conexão com o Drive agora. Tente de novo.'; });
+        }
+
         function renderAll() {
             document.getElementById('menuDateInput').value = appState.date;
             updateTabsUI();
@@ -1608,6 +1744,7 @@
             renderSummaryAndOrders();
             setReportModeUIOnly();
             renderReport();
+            renderPeriodReport();
         }
 
         function setReportModeUIOnly() {
@@ -1681,6 +1818,11 @@
                 if(clearedTime) incoming.clearedAt = new Date(clearedTime).toISOString();
                 // Não deixa o servidor vazio apagar os dados deste aparelho (nomes, cardápio, foto)
                 if(!incoming.employees || !incoming.employees.length) incoming.employees = appState.employees;
+                if(incoming.history && appState.history){
+                  var hseen = {}; var hmerged = [];
+                  incoming.history.concat(appState.history).forEach(function(h){ if(h && h.id && !hseen[h.id]){ hseen[h.id]=true; hmerged.push(h); } });
+                  incoming.history = hmerged;
+                }
                 if(incoming.teams && incoming.teams.length){ appState.teams = incoming.teams; }
                 else if(appState.teams && appState.teams.length){ incoming.teams = appState.teams; }
                 if(!incoming.menus || !Object.keys(incoming.menus).length) incoming.menus = appState.menus;
