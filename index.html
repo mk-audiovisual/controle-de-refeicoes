@@ -610,28 +610,8 @@
             }
         };
 
-        // Pedidos iniciais de exemplo no almoço (baseados no histórico enviado)
-        const defaultAlmocoOrders = [
-            { id: 'ord-1', name: 'Romildo', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
-            { id: 'ord-2', name: 'Marcelo', dish: 'FRANGO ASSADO', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
-            { id: 'ord-3', name: 'Mikael', dish: 'RABADA', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
-            { id: 'ord-4', name: 'Paulo', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
-            { id: 'ord-5', name: 'Wilder', dish: 'FRANGO ASSADO', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
-            { id: 'ord-6', name: 'Claudinei', dish: 'BIFE DE LOMBO ACEBOLADO', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
-            { id: 'ord-7', name: 'Luan Costa', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
-            { id: 'ord-8', name: 'Weverton', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
-            { id: 'ord-9', name: 'Francisco Silva', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
-            { id: 'ord-10', name: 'Daniel de Lima', dish: 'BIFE', sides: ['FAROFA'], size: 'Padrão', obs: '' },
-            { id: 'ord-11', name: 'Guilherme Ferreira dos Santos', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
-            { id: 'ord-12', name: 'Carlos', dish: 'BIFE', sides: [], size: 'Padrão', obs: '' },
-            { id: 'ord-13', name: 'João Batista', dish: 'BIFE', sides: ['FAROFA'], size: 'Padrão', obs: '' },
-            { id: 'ord-14', name: 'José João', dish: 'FRANGO ASSADO', sides: ['FAROFA'], size: 'Padrão', obs: '' },
-            { id: 'ord-15', name: 'Rodrigo', dish: 'RABADA', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
-            { id: 'ord-16', name: 'Zé', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: 'Bife arroz e feijão' },
-            { id: 'ord-17', name: 'Claudinho', dish: 'BIFE', sides: ['FAROFA'], size: 'Padrão', obs: '' },
-            { id: 'ord-18', name: 'Carlos Roberto', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
-            { id: 'ord-19', name: 'Josemar', dish: 'BIFE', sides: [], size: 'Padrão', obs: '' }
-        ];
+        // Sem pedidos iniciais: todo dia começa zerado.
+        const defaultAlmocoOrders = [];
 
         // Estado Global da Aplicação
         let appState = {
@@ -642,7 +622,7 @@
             menus: JSON.parse(JSON.stringify(defaultMenus)),
             orders: {
                 cafe: [],
-                almoco: [...defaultAlmocoOrders],
+                almoco: [],
                 janta: []
             }
         };
@@ -709,8 +689,19 @@
             } catch (err) {
                 console.error('Erro ao carregar dados salvos:', err);
             }
+            resetOrdersForNewDay();
         }
 
+
+        function todayStr(){
+          var d = new Date();
+          return String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear();
+        }
+        // Pedidos são persistentes: só somem quando você mandar limpar.
+        // A data só atualiza se estiver vazia; nunca apaga pedidos sozinha.
+        function resetOrdersForNewDay(){
+          if(!appState.date) appState.date = todayStr();
+        }
         function saveState() {
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
@@ -828,6 +819,7 @@
                 if (!existingNames.has(empName.trim().toLowerCase())) {
                     appState.orders.cafe.push({
                         id: 'cafe-' + Date.now() + '-' + idx,
+                        createdAt: new Date().toISOString(),
                         name: empName,
                         dish: kitName,
                         sides: [],
@@ -1037,6 +1029,7 @@
 
             const orderObj = {
                 id: editingId || ('ord-' + Date.now()),
+                createdAt: new Date().toISOString(),
                 name,
                 dish,
                 sides,
@@ -1392,6 +1385,13 @@
             const text = document.getElementById('whatsappPreview').value;
             const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
             window.open(url, '_blank');
+            setTimeout(function(){
+              if(confirm('Pedidos enviados no WhatsApp? Limpar os pedidos desta refeição no aparelho e no Drive para os próximos pedidos?')){
+                clearOrdersEverywhere(appState.activeMeal);
+                renderAll();
+                showToast('Pedidos limpos no aparelho e no Drive!', '🗑️');
+              }
+            }, 800);
         }
 
         // =========================================================================
@@ -1558,13 +1558,19 @@
             modal.classList.remove('flex');
         }
 
+        function clearOrdersEverywhere(meal){
+          appState.orders[meal] = [];
+          appState.clearedAt = new Date().toISOString();
+          saveState();
+          // Envia a limpeza para o JSON do Drive na hora (não só no aparelho)
+          if(typeof driveUpload === "function"){ setTimeout(function(){ driveUpload(); }, 500); }
+        }
         function confirmClearCurrentMeal() {
-            appState.orders[appState.activeMeal] = [];
-            saveState();
+            clearOrdersEverywhere(appState.activeMeal);
             resetOrderForm(false);
             closeClearConfirmModal();
             renderAll();
-            showToast('Pedidos desta refeição foram limpos!', '🗑️');
+            showToast('Pedidos desta refeição foram limpos no aparelho e no Drive!', '🗑️');
         }
 
         function openInstallModal() {
@@ -1658,14 +1664,21 @@
             .then(function(d){
               if(d && d.payload && d.payload.state){
                 var incoming = d.payload.state;
-                // Mescla pedidos por id para não perder pedido feito neste aparelho
+                // Mescla pedidos por id, respeitando a limpeza (clearedAt): pedido
+                // apagado por você não volta. Equipes e funcionários nunca são apagados.
+                var clearedTime = Math.max(new Date(incoming.clearedAt || 0).getTime(), new Date(appState.clearedAt || 0).getTime());
                 ["cafe","almoco","janta"].forEach(function(meal){
                   var seen = {};
                   var merged = [];
-                  ((incoming.orders && incoming.orders[meal]) || []).concat((appState.orders && appState.orders[meal]) || []).forEach(function(o){ if(o && o.id && !seen[o.id]){ seen[o.id]=true; merged.push(o); } });
+                  ((incoming.orders && incoming.orders[meal]) || []).concat((appState.orders && appState.orders[meal]) || []).forEach(function(o){
+                    if(!o || !o.id || seen[o.id]) return;
+                    if(clearedTime && o.createdAt && new Date(o.createdAt).getTime() < clearedTime) return;
+                    seen[o.id]=true; merged.push(o);
+                  });
                   if(!incoming.orders) incoming.orders = {};
                   incoming.orders[meal] = merged;
                 });
+                if(clearedTime) incoming.clearedAt = new Date(clearedTime).toISOString();
                 // Não deixa o servidor vazio apagar os dados deste aparelho (nomes, cardápio, foto)
                 if(!incoming.employees || !incoming.employees.length) incoming.employees = appState.employees;
                 if(incoming.teams && incoming.teams.length){ appState.teams = incoming.teams; }
@@ -1813,7 +1826,7 @@
           var name = document.getElementById("orderNameSelect").value;
           if(!name){ alert("Escolha seu nome na lista."); return; }
           if(!orderSelDish){ alert("Escolha o prato principal."); return; }
-          var order = { id: "ord-pub-" + Date.now(), name: name, dish: orderSelDish, sides: Array.from(orderSelSides), size: document.getElementById("orderSizeSelect").value, obs: document.getElementById("orderObsInput").value, meal: orderPayload.meal, date: orderPayload.date };
+          var order = { id: "ord-pub-" + Date.now(), createdAt: new Date().toISOString(), name: name, dish: orderSelDish, sides: Array.from(orderSelSides), size: document.getElementById("orderSizeSelect").value, obs: document.getElementById("orderObsInput").value, meal: orderPayload.meal, date: orderPayload.date };
           var doneMsg = document.getElementById("orderDoneMsg");
           function confirmOrder(){
             doneMsg.textContent = "Pedido registrado! Obrigado.";
