@@ -1556,45 +1556,40 @@
           });
         }
         function driveUpload(){
-          if(!driveToken) return Promise.resolve(false);
-          return driveEnsureFolder().then(function(){
-            var data = JSON.stringify({ updatedAt: new Date().toISOString(), state: appState });
-            var meta = { name: DRIVE_FILE_NAME, mimeType: "application/json", parents: [driveFolderId] };
-            if(driveFileId){
-              return fetch("https://www.googleapis.com/upload/drive/v3/files/"+driveFileId+"?uploadType=multipart", {method:"PATCH", headers: {"Authorization":"Bearer "+driveToken}, body: (function(){ var b=new FormData(); b.append("metadata", new Blob([JSON.stringify({name: DRIVE_FILE_NAME, mimeType:"application/json"})], {type:"application/json"})); b.append("file", new Blob([data], {type:"application/json"})); return b; })()}).then(function(r){ return r.json(); });
-            }
-            var q = encodeURIComponent("name = '"+DRIVE_FILE_NAME+"' and '"+driveFolderId+"' in parents and trashed = false");
-            return driveApi("/files?q="+q+"&fields=files(id)").then(function(d){
-              if(d.files && d.files.length){ driveFileId=d.files[0].id; return driveUpload(); }
-              var form = new FormData();
-              form.append("metadata", new Blob([JSON.stringify(meta)], {type:"application/json"}));
-              form.append("file", new Blob([data], {type:"application/json"}));
-              return fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {method:"POST", headers: {"Authorization":"Bearer "+driveToken}, body: form}).then(function(r){ return r.json(); }).then(function(f){ driveFileId=f.id; return f; });
-            });
-          }).then(function(){
-            driveSetStatus("Google Drive: sincronizado — pasta \""+DRIVE_FOLDER_NAME+"\" — "+new Date().toLocaleString("pt-BR"));
-            return true;
-          }).catch(function(e){ console.error(e); driveSetStatus("Google Drive: não consegui enviar agora — salvo neste aparelho, tento de novo na próxima sincronização."); return false; });
+          if(!ORDER_ENDPOINT) return Promise.resolve(false);
+          return fetch(ORDER_ENDPOINT, { method: "POST", mode: "no-cors", headers: {"Content-Type":"text/plain"}, body: JSON.stringify({ action: "saveState", state: appState }) })
+            .then(function(){ driveSetStatus("Google Drive: sincronizado — pasta \"Controle de Refeições\" — "+new Date().toLocaleString("pt-BR")); return true; })
+            .catch(function(err){ console.error(err); driveSetStatus("Google Drive: não consegui enviar agora — salvo neste aparelho, tento de novo na próxima sincronização."); return false; });
         }
         function driveDownload(){
-          if(!driveToken) return Promise.resolve(false);
-          return driveEnsureFolder().then(function(){
-            var q = encodeURIComponent("name = '"+DRIVE_FILE_NAME+"' and '"+driveFolderId+"' in parents and trashed = false");
-            return driveApi("/files?q="+q+"&fields=files(id,modifiedTime)");
-          }).then(function(d){
-            if(!d.files || !d.files.length) return false;
-            driveFileId=d.files[0].id;
-            return fetch("https://www.googleapis.com/drive/v3/files/"+driveFileId+"?alt=media", {headers: {"Authorization":"Bearer "+driveToken}}).then(function(r){ return r.json(); }).then(function(payload){
-              if(payload && payload.state){
-                appState = payload.state;
+          if(!ORDER_ENDPOINT) return Promise.resolve(false);
+          return fetch(ORDER_ENDPOINT + "?t=" + Date.now())
+            .then(function(r){ return r.json(); })
+            .then(function(d){
+              if(d && d.payload && d.payload.state){
+                var incoming = d.payload.state;
+                // Mescla pedidos por id para não perder pedido feito neste aparelho
+                ["cafe","almoco","janta"].forEach(function(meal){
+                  var seen = {};
+                  var merged = [];
+                  ((incoming.orders && incoming.orders[meal]) || []).concat((appState.orders && appState.orders[meal]) || []).forEach(function(o){ if(o && o.id && !seen[o.id]){ seen[o.id]=true; merged.push(o); } });
+                  if(!incoming.orders) incoming.orders = {};
+                  incoming.orders[meal] = merged;
+                });
+                // Não deixa o servidor vazio apagar os dados deste aparelho (nomes, cardápio, foto)
+                if(!incoming.employees || !incoming.employees.length) incoming.employees = appState.employees;
+                if(!incoming.menus || !Object.keys(incoming.menus).length) incoming.menus = appState.menus;
+                if(incoming.menuPhotos){ ["cafe","almoco","janta"].forEach(function(m){ if(!incoming.menuPhotos[m] && appState.menuPhotos && appState.menuPhotos[m]) incoming.menuPhotos[m] = appState.menuPhotos[m]; }); }
+                else if(appState.menuPhotos) incoming.menuPhotos = appState.menuPhotos;
+                if(!incoming.date) incoming.date = appState.date;
+                appState = incoming;
                 saveState();
                 renderAll();
-                driveSetStatus("Google Drive: dados baixados da pasta \""+DRIVE_FOLDER_NAME+"\" — "+new Date().toLocaleString("pt-BR"));
+                driveSetStatus("Google Drive: dados sincronizados da pasta \"Controle de Refeições\" — "+new Date().toLocaleString("pt-BR"));
                 return true;
               }
               return false;
-            });
-          }).catch(function(e){ console.error(e); return false; });
+            }).catch(function(err){ console.error(err); return false; });
         }
         function driveScheduleUpload(){
           if(!driveToken) return;
@@ -1602,22 +1597,8 @@
           driveSyncTimer = setTimeout(function(){ driveUpload(); }, 3000);
         }
         function driveConnect(){
-          if(!window.google || !google.accounts || !google.accounts.oauth2){
-            driveSetStatus("Google Drive: carregando o login do Google — tente de novo em alguns segundos.");
-            return;
-          }
-          var client = google.accounts.oauth2.initTokenClient({
-            client_id: DRIVE_CLIENT_ID,
-            scope: "https://www.googleapis.com/auth/drive.file",
-            callback: function(resp){
-              if(resp && resp.access_token){
-                driveSaveToken(resp.access_token);
-                driveSetStatus("Google Drive: conectado — sincronizando com a pasta \""+DRIVE_FOLDER_NAME+"\"...");
-                driveDownload().then(function(){ return driveUpload(); });
-              }
-            }
-          });
-          client.requestAccessToken({prompt:"consent"});
+          driveSetStatus("Google Drive: sincronizando com a pasta \"Controle de Refeições\"...");
+          driveDownload().then(function(){ return driveUpload(); });
         }
         function driveSyncNow(){
           if(!driveToken){ driveConnect(); return; }
