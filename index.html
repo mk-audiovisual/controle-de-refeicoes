@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="apple-touch-icon" href="icon-180.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Organizador de Refeições - Equipe Operacional</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 9999px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased pb-16">
+
+    <!-- Cabeçalho Principal -->
+    <header class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white shadow-lg sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-orange-500 flex items-center justify-center text-2xl shadow-md">
+                    🍱
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-tight">
+                        Controle de Refeições
+                    </h1>
+                    <p class="text-xs text-slate-300">
+                        Equipe Operacional • SJC / Caçapava
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 px-3 py-1.5 rounded-xl">
+                    <span class="text-xs text-slate-400 font-medium">📅 Data:</span>
+                    <input type="text" id="menuDateInput" value="24/11/2026"
+                        class="bg-transparent text-xs sm:text-sm font-bold text-amber-400 w-24 focus:outline-none text-center"
+                        onchange="updateDateAndRender()">
+                </div>
+
+                <button type="button" onclick="openInstallModal()"
+                    class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-semibold text-white transition flex items-center gap-1.5 cursor-pointer">
+                    <span>📲</span>
+                    <span class="hidden sm:inline">Atalho / App</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Abas de Refeição -->
+        <div class="bg-slate-950/60 border-t border-slate-800">
+            <div class="max-w-7xl mx-auto px-4 py-2 flex gap-2 overflow-x-auto custom-scrollbar">
+                <button type="button" id="tab-cafe" onclick="switchMeal('cafe')"
+                    class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 cursor-pointer">
+                    <span>☕</span>
+                    <span>Café da Manhã</span>
+                    <span id="badge-cafe" class="px-2 py-0.5 rounded-full text-[11px] bg-black/20">0</span>
+                </button>
+
+                <button type="button" id="tab-almoco" onclick="switchMeal('almoco')"
+                    class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 cursor-pointer">
+                    <span>🍱</span>
+                    <span>Almoço (Marmita)</span>
+                    <span id="badge-almoco" class="px-2 py-0.5 rounded-full text-[11px] bg-black/20">0</span>
+                </button>
+
+                <button type="button" id="tab-janta" onclick="switchMeal('janta')"
+                    class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 cursor-pointer">
+                    <span>🌙</span>
+                    <span>Janta</span>
+                    <span id="badge-janta" class="px-2 py-0.5 rounded-full text-[11px] bg-black/20">0</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main class="max-w-7xl mx-auto px-4 pt-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Coluna Esquerda: Seleção de Funcionário e Cardápio -->
+        <div class="lg:col-span-7 space-y-6">
+
+            <!-- Card 1: Seleção Rápida de Funcionários -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                        <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-lg bg-orange-100 text-orange-600 flex items-center justify-center text-xs font-black">1</span>
+                            <span>Selecione o Funcionário</span>
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Clique no nome para lançar • <span class="text-emerald-700 font-semibold">✅ Já pediu</span> • <span class="text-sky-700 font-semibold">VR OK</span>
+                        </p>
+                    </div>
+
+                    <button type="button" onclick="openEmployeesModal()"
+                        class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+                        <span>👥</span>
+                        <span>Gerenciar Nomes (<span id="totalEmployeesCount">24</span>)</span>
+                    </button>
+                </div>
+
+                <!-- Busca e Filtro rápido -->
+                <div class="flex flex-col sm:flex-row gap-2 mb-3">
+                    <div class="relative flex-1">
+                        <input type="text" id="employeeSearchInput" oninput="renderEmployeeSelectorGrid()"
+                            placeholder="Buscar nome do funcionário..."
+                            class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 focus:border-orange-500 focus:ring-2 focus:ring-orange-100 outline-none">
+                        <span class="absolute left-3 top-2.5 text-slate-400 text-sm">🔍</span>
+                    </div>
+                    <select id="employeeFilterSelect" onchange="renderEmployeeSelectorGrid()"
+                        class="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 text-slate-700 outline-none">
+                        <option value="all">Todos (24)</option>
+                        <option value="pending_order">Falta Pedir</option>
+                        <option value="ordered">Já Pediram</option>
+                        <option value="vr_pending">Só VR Pendente (20)</option>
+                        <option value="vr_ok">Só VR OK (4)</option>
+                    </select>
+                </div>
+
+                <!-- Grade de Botões dos Funcionários -->
+                <div id="employeeSelectorGrid"
+                    class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1 custom-scrollbar">
+                </div>
+            </section>
+
+            <!-- Card 2: Pedido / Cardápio da Refeição Ativa -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-lg bg-orange-100 text-orange-600 flex items-center justify-center text-xs font-black">2</span>
+                        <span id="mealSectionTitle">Montar Marmita do Almoço</span>
+                    </h2>
+
+                    <button type="button" onclick="openMenuModal()"
+                        class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+                        <span>✏️</span>
+                        <span>Editar Cardápio</span>
+                    </button>
+                </div>
+
+                <!-- Banner Especial do Café da Manhã (Cálculo Automático) -->
+                <div id="cafeAutoBox" class="hidden space-y-4">
+                    <div class="bg-amber-50/90 border border-amber-200 rounded-2xl p-4">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-700 bg-amber-200/60 px-2 py-0.5 rounded-md">
+                                    Kit Padrão Fixo
+                                </span>
+                                <h3 id="cafeStandardDescDisplay" class="text-sm sm:text-base font-extrabold text-slate-800 mt-1.5">
+                                    CAFÉ PRETO, LEITE, PÃO COM MANTEIGA E PÃO COM FRIOS
+                                </h3>
+                                <p class="text-xs text-slate-600 mt-1">
+                                    Cada funcionário recebe <strong>2 pães</strong> (1 pão com manteiga + 1 pão com frios) + café preto e leite.
+                                </p>
+                            </div>
+                            <span class="text-3xl">☕</span>
+                        </div>
+
+                        <!-- Resumo Automático de Pães -->
+                        <div class="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-amber-200/80 text-center">
+                            <div class="bg-white rounded-xl p-2.5 border border-amber-100">
+                                <div id="cafeCalcPeople" class="text-lg font-black text-slate-800">24</div>
+                                <div class="text-[11px] font-semibold text-slate-500">Funcionários</div>
+                            </div>
+                            <div class="bg-white rounded-xl p-2.5 border border-amber-100">
+                                <div id="cafeCalcManteiga" class="text-lg font-black text-amber-600">24</div>
+                                <div class="text-[11px] font-semibold text-slate-500">Pães c/ Manteiga</div>
+                            </div>
+                            <div class="bg-white rounded-xl p-2.5 border border-amber-100">
+                                <div id="cafeCalcFrios" class="text-lg font-black text-orange-600">24</div>
+                                <div class="text-[11px] font-semibold text-slate-500">Pães c/ Frios</div>
+                            </div>
+                        </div>
+
+                        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-amber-900">
+                                🥖 Total estimado para a equipe: <span id="cafeCalcTotalPaes" class="underline">48 pães</span>
+                            </span>
+                            <button type="button" onclick="generateCafeForAllEmployees()"
+                                class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold shadow-sm transition cursor-pointer">
+                                ⚡ Confirmar Café para Todos (<span id="cafeBtnAllCount">24</span>)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Formulário de Lançamento Individual -->
+                <form id="orderForm" onsubmit="handleOrderSubmit(event)" class="space-y-4 mt-4">
+                    <input type="hidden" id="editingOrderId" value="">
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Nome do Funcionário *</label>
+                            <input type="text" id="employeeNameInput" required
+                                placeholder="Selecione acima ou digite..."
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-orange-500 focus:ring-2 focus:ring-orange-100 text-sm font-semibold outline-none">
+                        </div>
+
+                        <div id="sizeFieldContainer">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Tamanho / Tipo</label>
+                            <select id="mealSizeInput"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-orange-500 text-sm font-semibold bg-white outline-none">
+                                <option value="Padrão">Padrão</option>
+                                <option value="Média (M)">Média (M)</option>
+                                <option value="Grande (G)">Grande (G)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Opções de Prato Principal (Almoço e Janta) -->
+                    <div id="mainDishContainer">
+                        <label class="block text-xs font-bold text-slate-700 mb-2">Escolha o Prato Principal *</label>
+                        <div id="mainDishesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+                    </div>
+
+                    <!-- Acompanhamentos (Almoço e Janta) -->
+                    <div id="sidesContainer">
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="block text-xs font-bold text-slate-700">Acompanhamentos Inclusos</label>
+                            <div class="flex gap-2">
+                                <button type="button" onclick="toggleAllSides(true)" class="text-[11px] font-bold text-orange-600 hover:underline cursor-pointer">Marcar todos</button>
+                                <span class="text-slate-300">|</span>
+                                <button type="button" onclick="toggleAllSides(false)" class="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer">Sem acomp.</button>
+                            </div>
+                        </div>
+                        <div id="sidesGrid" class="flex flex-wrap gap-2"></div>
+                    </div>
+
+                    <!-- Observação -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Observação (Opcional)</label>
+                        <input type="text" id="orderObsInput"
+                            placeholder="Ex: Sem cebola, pouco arroz, carne bem passada..."
+                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-orange-500 text-sm outline-none">
+                    </div>
+
+                    <!-- Botões do Formulário -->
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                        <button type="submit" id="submitOrderBtn"
+                            class="flex-1 py-3 px-4 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-sm shadow-md shadow-orange-600/20 transition flex items-center justify-center gap-2 cursor-pointer">
+                            <span>➕</span>
+                            <span id="submitBtnText">Adicionar Pedido</span>
+                        </button>
+
+                        <button type="button" id="cancelEditBtn" onclick="resetOrderForm()"
+                            class="hidden py-3 px-4 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-sm transition cursor-pointer">
+                            Cancelar Edição
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </div>
+
+        <!-- Coluna Direita: Resumo, Lista de Pedidos e Relatório WhatsApp -->
+        <div class="lg:col-span-5 space-y-6">
+
+            <!-- Card 3: Resumo Quantitativo -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                        <span>📊</span>
+                        <span>Resumo da Cozinha</span>
+                    </h2>
+                    <span id="totalOrdersBadge" class="px-3 py-1 rounded-full bg-orange-100 text-orange-800 text-xs font-extrabold">
+                        0 pedidos
+                    </span>
+                </div>
+
+                <div id="summaryContainer" class="space-y-2 text-sm">
+                    <p class="text-xs text-slate-400 italic">Nenhum pedido registrado nesta refeição ainda.</p>
+                </div>
+            </section>
+
+            <!-- Card 4: Relatório Pronto para WhatsApp -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                        <span>💬</span>
+                        <span>Relatório WhatsApp</span>
+                    </h2>
+
+                    <!-- Seletor de Tipo de Relatório -->
+                    <div class="flex bg-slate-100 p-1 rounded-xl">
+                        <button type="button" id="repMode-full" onclick="setReportMode('full')"
+                            class="px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer bg-white text-slate-800 shadow-sm">
+                            📋 Pedido Completo
+                        </button>
+                        <button type="button" id="repMode-names" onclick="setReportMode('names')"
+                            class="px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer text-slate-500 hover:text-slate-700">
+                            👥 Só Nomes
+                        </button>
+                    </div>
+                </div>
+
+                <textarea id="whatsappPreview" rows="9" readonly
+                    class="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-700 focus:outline-none custom-scrollbar leading-relaxed"></textarea>
+
+                <div class="grid grid-cols-2 gap-2.5 mt-3">
+                    <button type="button" onclick="copyReportToClipboard()"
+                        class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5 cursor-pointer">
+                        <span>📋</span>
+                        <span>Copiar Texto</span>
+                    </button>
+
+                    <button type="button" onclick="sendToWhatsApp()"
+                        class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer">
+                        <span>📲</span>
+                        <span>Enviar WhatsApp</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Card 5: Lista Detalhada de Pedidos Lançados -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                        <span>🧾</span>
+                        <span>Pedidos Lançados</span>
+                    </h2>
+
+                    <button type="button" onclick="openClearConfirmModal()"
+                        class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition cursor-pointer">
+                        🗑️ Limpar Refeição
+                    </button>
+                </div>
+
+                <div id="ordersListContainer" class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1 custom-scrollbar">
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- MODAL 1: Gerenciar Lista Fixa de Funcionários -->
+    <div id="employeesModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="text-base font-extrabold text-slate-800">👥 Lista Fixa de Funcionários</h3>
+                <button type="button" onclick="closeEmployeesModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">✕</button>
+            </div>
+
+            <p class="text-xs text-slate-500">
+                Coloque <strong>um nome por linha</strong>. Esta lista fica salva mesmo quando você limpar os pedidos do dia.
+            </p>
+
+            <textarea id="editEmployeesListInput" rows="12"
+                class="w-full p-3 rounded-xl border border-slate-300 text-sm font-medium focus:border-orange-500 outline-none custom-scrollbar"></textarea>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <button type="button" onclick="restoreDefaultEmployees()"
+                    class="px-3 py-2 text-xs font-bold text-slate-500 hover:text-slate-800 underline cursor-pointer">
+                    Restaurar 24 Padrão
+                </button>
+
+                <div class="flex gap-2">
+                    <button type="button" onclick="closeEmployeesModal()"
+                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
+                        Cancelar
+                    </button>
+                    <button type="button" onclick="saveEmployeesList()"
+                        class="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-extrabold cursor-pointer">
+                        Salvar Nomes
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: Editar Cardápio da Refeição -->
+    <div id="menuModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 id="menuModalTitle" class="text-base font-extrabold text-slate-800">✏️ Editar Cardápio</h3>
+                <button type="button" onclick="closeMenuModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">✕</button>
+            </div>
+
+            <!-- Campos específicos para Café da Manhã -->
+            <div id="cafeMenuEditFields" class="hidden space-y-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Descrição do Kit Padrão do Café da Manhã</label>
+                    <input type="text" id="editCafeDescInput"
+                        class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold focus:border-orange-500 outline-none">
+                </div>
+            </div>
+
+            <!-- Campos para Almoço e Janta -->
+            <div id="regularMenuEditFields" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Pratos Principais (um por linha)</label>
+                    <textarea id="editDishesInput" rows="6"
+                        class="w-full p-3 rounded-xl border border-slate-300 text-sm font-medium focus:border-orange-500 outline-none"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Acompanhamentos (um por linha)</label>
+                    <textarea id="editSidesInput" rows="4"
+                        class="w-full p-3 rounded-xl border border-slate-300 text-sm font-medium focus:border-orange-500 outline-none"></textarea>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeMenuModal()"
+                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
+                    Cancelar
+                </button>
+                <button type="button" onclick="saveMenuConfig()"
+                    class="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-extrabold cursor-pointer">
+                    Salvar Cardápio
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: Confirmação para Limpar Pedidos da Refeição -->
+    <div id="clearConfirmModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 space-y-4 text-center">
+            <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-2xl mx-auto">
+                🗑️
+            </div>
+            <div>
+                <h3 class="text-base font-extrabold text-slate-800">Limpar pedidos desta refeição?</h3>
+                <p class="text-xs text-slate-500 mt-1">
+                    Isso removerá todos os pedidos lançados na aba atual. Sua lista fixa de 24 funcionários continuará salva.
+                </p>
+            </div>
+            <div class="flex gap-2 justify-center pt-1">
+                <button type="button" onclick="closeClearConfirmModal()"
+                    class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
+                    Cancelar
+                </button>
+                <button type="button" onclick="confirmClearCurrentMeal()"
+                    class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer">
+                    Sim, Limpar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: Criar Atalho Local / Instalar App -->
+    <div id="installModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="text-base font-extrabold text-slate-800">📲 Usar como Aplicativo Local</h3>
+                <button type="button" onclick="closeInstallModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">✕</button>
+            </div>
+
+            <div class="space-y-3 text-xs text-slate-600 leading-relaxed">
+                <p>Você pode abrir este sistema direto no seu computador ou celular sem precisar publicar na internet:</p>
+
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1.5">
+                    <p class="font-bold text-slate-800">💻 No Computador (Chrome / Edge):</p>
+                    <p>1. Clique nos <strong>3 pontinhos (⋮)</strong> no canto superior direito do navegador.</p>
+                    <p>2. Vá em <strong>Salvar e compartilhar</strong> (ou <em>Mais ferramentas</em>) → <strong>Criar atalho...</strong></p>
+                    <p>3. Marque a caixinha <strong>"Abrir como janela"</strong> e clique em Criar.</p>
+                </div>
+
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1.5">
+                    <p class="font-bold text-slate-800">📱 No Celular (Android / iPhone):</p>
+                    <p>Abra este arquivo no navegador e toque em <strong>"Adicionar à tela inicial"</strong>.</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap justify-between gap-2 pt-2">
+                <button type="button" onclick="downloadDesktopShortcut()"
+                    class="px-3.5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-extrabold cursor-pointer">
+                    ⬇️ Baixar Atalho Windows (.url)
+                </button>
+                <button type="button" onclick="closeInstallModal()"
+                    class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
+                    Fechar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notificação Toast -->
+    <div id="toastNotification"
+        class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs font-bold pointer-events-none">
+        <span id="toastIcon" class="text-base">✅</span>
+        <span id="toastMessage">Ação concluída!</span>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. DADOS PADRÃO E ESTADO INICIAL
+        // =========================================================================
+        const STORAGE_KEY = 'marmita_sistema_v4_data';
+
+        // Lista completa dos 24 funcionários (20 VR Pendente + 4 VR OK)
+        const defaultEmployeesList = [
+            "Romildo",
+            "Marcelo",
+            "Mikael",
+            "Wilder",
+            "Claudinei",
+            "Luan Costa",
+            "Weverton",
+            "Francisco Silva",
+            "Daniel de Lima",
+            "Guilherme Ferreira dos Santos",
+            "Carlos",
+            "João Batista",
+            "José João",
+            "Rodrigo",
+            "Zé",
+            "Claudinho",
+            "Carlos Roberto",
+            "Jorge Santos",
+            "Luterquing",
+            "Yago",
+            "Josemar",
+            "Robestinario",
+            "Daniela",
+            "Paulo"
+        ];
+
+        const vrOkEmployeesSet = new Set([
+            "josemar",
+            "robestinario",
+            "daniela",
+            "paulo"
+        ]);
+
+        // Cardápios padrão por refeição
+        const defaultMenus = {
+            cafe: {
+                standardDesc: "CAFÉ PRETO, LEITE, PÃO COM MANTEIGA E PÃO COM FRIOS",
+                dishes: ["KIT CAFÉ DA MANHÃ PADRÃO"],
+                sides: []
+            },
+            almoco: {
+                standardDesc: "",
+                dishes: [
+                    "BIFE",
+                    "RABADA",
+                    "LINGUIÇA COM OVO",
+                    "FRANGO ASSADO",
+                    "BIFE DE LOMBO ACEBOLADO"
+                ],
+                sides: [
+                    "FAROFA",
+                    "MAIONESE",
+                    "BERINJELA FRITA"
+                ]
+            },
+            janta: {
+                standardDesc: "",
+                dishes: [
+                    "BIFE ACEBOLADO",
+                    "FRANGO GRELHADO",
+                    "CALABRESA ACEBOLADA",
+                    "OMELETE COMPLETO"
+                ],
+                sides: [
+                    "FAROFA",
+                    "VINAGRETE",
+                    "BATATA FRITA"
+                ]
+            }
+        };
+
+        // Pedidos iniciais de exemplo no almoço (baseados no histórico enviado)
+        const defaultAlmocoOrders = [
+            { id: 'ord-1', name: 'Romildo', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
+            { id: 'ord-2', name: 'Marcelo', dish: 'FRANGO ASSADO', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
+            { id: 'ord-3', name: 'Mikael', dish: 'RABADA', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
+            { id: 'ord-4', name: 'Paulo', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
+            { id: 'ord-5', name: 'Wilder', dish: 'FRANGO ASSADO', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
+            { id: 'ord-6', name: 'Claudinei', dish: 'BIFE DE LOMBO ACEBOLADO', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
+            { id: 'ord-7', name: 'Luan Costa', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
+            { id: 'ord-8', name: 'Weverton', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
+            { id: 'ord-9', name: 'Francisco Silva', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
+            { id: 'ord-10', name: 'Daniel de Lima', dish: 'BIFE', sides: ['FAROFA'], size: 'Padrão', obs: '' },
+            { id: 'ord-11', name: 'Guilherme Ferreira dos Santos', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
+            { id: 'ord-12', name: 'Carlos', dish: 'BIFE', sides: [], size: 'Padrão', obs: '' },
+            { id: 'ord-13', name: 'João Batista', dish: 'BIFE', sides: ['FAROFA'], size: 'Padrão', obs: '' },
+            { id: 'ord-14', name: 'José João', dish: 'FRANGO ASSADO', sides: ['FAROFA'], size: 'Padrão', obs: '' },
+            { id: 'ord-15', name: 'Rodrigo', dish: 'RABADA', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
+            { id: 'ord-16', name: 'Zé', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: 'Bife arroz e feijão' },
+            { id: 'ord-17', name: 'Claudinho', dish: 'BIFE', sides: ['FAROFA'], size: 'Padrão', obs: '' },
+            { id: 'ord-18', name: 'Carlos Roberto', dish: 'BIFE', sides: ['FAROFA', 'MAIONESE', 'BERINJELA FRITA'], size: 'Padrão', obs: '' },
+            { id: 'ord-19', name: 'Josemar', dish: 'BIFE', sides: [], size: 'Padrão', obs: '' }
+        ];
+
+        // Estado Global da Aplicação
+        let appState = {
+            date: '24/11/2026',
+            activeMeal: 'almoco',
+            reportMode: 'full', // 'full' ou 'names'
+            employees: [...defaultEmployeesList],
+            menus: JSON.parse(JSON.stringify(defaultMenus)),
+            orders: {
+                cafe: [],
+                almoco: [...defaultAlmocoOrders],
+                janta: []
+            }
+        };
+
+        let selectedDish = '';
+        let selectedSides = new Set();
+
+        // =========================================================================
+        // 2. PERSISTÊNCIA (LOCALSTORAGE)
+        // =========================================================================
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        appState.date = parsed.date || '24/11/2026';
+                        appState.activeMeal = parsed.activeMeal || 'almoco';
+                        appState.reportMode = parsed.reportMode || 'full';
+                        if (Array.isArray(parsed.employees) && parsed.employees.length > 0) {
+                            appState.employees = parsed.employees;
+                        }
+                        if (parsed.menus) {
+                            appState.menus = {
+                                cafe: parsed.menus.cafe || defaultMenus.cafe,
+                                almoco: parsed.menus.almoco || defaultMenus.almoco,
+                                janta: parsed.menus.janta || defaultMenus.janta
+                            };
+                        }
+                        if (parsed.orders) {
+                            appState.orders = {
+                                cafe: Array.isArray(parsed.orders.cafe) ? parsed.orders.cafe : [],
+                                almoco: Array.isArray(parsed.orders.almoco) ? parsed.orders.almoco : [],
+                                janta: Array.isArray(parsed.orders.janta) ? parsed.orders.janta : []
+                            };
+                        }
+                    }
+                }
+            } catch (err) {
+                console.error('Erro ao carregar dados salvos:', err);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (err) {
+                console.error('Erro ao salvar dados:', err);
+            }
+        }
+
+        // =========================================================================
+        // 3. UTILITÁRIOS DE SEGURANÇA E INTERFACE
+        // =========================================================================
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function escapeJsString(str) {
+            return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        }
+
+        let toastTimer = null;
+        function showToast(message, icon = '✅') {
+            const toast = document.getElementById('toastNotification');
+            document.getElementById('toastMessage').textContent = message;
+            document.getElementById('toastIcon').textContent = icon;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        function updateDateAndRender() {
+            const val = document.getElementById('menuDateInput').value.trim();
+            appState.date = val || '24/11/2026';
+            saveState();
+            renderReport();
+        }
+
+        // =========================================================================
+        // 4. CONTROLE DE ABAS DE REFEIÇÃO (CAFÉ, ALMOÇO, JANTA)
+        // =========================================================================
+        function switchMeal(mealKey) {
+            appState.activeMeal = mealKey;
+            resetOrderForm(false);
+            saveState();
+            renderAll();
+        }
+
+        function updateTabsUI() {
+            const meals = ['cafe', 'almoco', 'janta'];
+            meals.forEach(m => {
+                const btn = document.getElementById(`tab-${m}`);
+                const badge = document.getElementById(`badge-${m}`);
+                const count = appState.orders[m].length;
+                badge.textContent = count;
+
+                if (m === appState.activeMeal) {
+                    btn.className = 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 cursor-pointer bg-orange-500 text-white shadow-md';
+                    badge.className = 'px-2 py-0.5 rounded-full text-[11px] bg-white/25 text-white font-extrabold';
+                } else {
+                    btn.className = 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 cursor-pointer bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white';
+                    badge.className = 'px-2 py-0.5 rounded-full text-[11px] bg-slate-700 text-slate-300';
+                }
+            });
+
+            const meal = appState.activeMeal;
+            const titleEl = document.getElementById('mealSectionTitle');
+            const cafeBox = document.getElementById('cafeAutoBox');
+            const mainDishContainer = document.getElementById('mainDishContainer');
+            const sidesContainer = document.getElementById('sidesContainer');
+            const sizeFieldContainer = document.getElementById('sizeFieldContainer');
+            const submitBtnText = document.getElementById('submitBtnText');
+            const isEditing = Boolean(document.getElementById('editingOrderId').value);
+
+            if (meal === 'cafe') {
+                titleEl.textContent = 'Café da Manhã Padrão';
+                cafeBox.classList.remove('hidden');
+                mainDishContainer.classList.add('hidden');
+                sidesContainer.classList.add('hidden');
+                sizeFieldContainer.classList.add('hidden');
+                if (!isEditing) submitBtnText.textContent = 'Confirmar Café Individual';
+                updateCafeCalculationBanner();
+            } else {
+                titleEl.textContent = meal === 'almoco' ? 'Montar Marmita do Almoço' : 'Montar Marmita da Janta';
+                cafeBox.classList.add('hidden');
+                mainDishContainer.classList.remove('hidden');
+                sidesContainer.classList.remove('hidden');
+                sizeFieldContainer.classList.remove('hidden');
+                if (!isEditing) submitBtnText.textContent = 'Adicionar Pedido';
+            }
+        }
+
+        function updateCafeCalculationBanner() {
+            const totalPeople = appState.employees.length;
+            const desc = appState.menus.cafe.standardDesc || defaultMenus.cafe.standardDesc;
+            document.getElementById('cafeStandardDescDisplay').textContent = desc;
+            document.getElementById('cafeCalcPeople').textContent = totalPeople;
+            document.getElementById('cafeCalcManteiga').textContent = totalPeople;
+            document.getElementById('cafeCalcFrios').textContent = totalPeople;
+            document.getElementById('cafeCalcTotalPaes').textContent = `${totalPeople * 2} pães`;
+            document.getElementById('cafeBtnAllCount').textContent = totalPeople;
+        }
+
+        function generateCafeForAllEmployees() {
+            const kitName = appState.menus.cafe.standardDesc || defaultMenus.cafe.standardDesc;
+            const existingNames = new Set(appState.orders.cafe.map(o => o.name.trim().toLowerCase()));
+            let added = 0;
+
+            appState.employees.forEach((empName, idx) => {
+                if (!existingNames.has(empName.trim().toLowerCase())) {
+                    appState.orders.cafe.push({
+                        id: 'cafe-' + Date.now() + '-' + idx,
+                        name: empName,
+                        dish: kitName,
+                        sides: [],
+                        size: 'Padrão',
+                        obs: ''
+                    });
+                    added++;
+                }
+            });
+
+            saveState();
+            renderAll();
+            if (added > 0) {
+                showToast(`Café confirmado para ${added} funcionário(s)!`, '☕');
+            } else {
+                showToast('Todos os funcionários já estão na lista do café!', 'ℹ️');
+            }
+        }
+
+        // =========================================================================
+        // 5. GRADE DE SELEÇÃO DE FUNCIONÁRIOS
+        // =========================================================================
+        function renderEmployeeSelectorGrid() {
+            const grid = document.getElementById('employeeSelectorGrid');
+            const search = (document.getElementById('employeeSearchInput').value || '').trim().toLowerCase();
+            const filter = document.getElementById('employeeFilterSelect').value;
+            const currentSelectedName = (document.getElementById('employeeNameInput').value || '').trim().toLowerCase();
+
+            document.getElementById('totalEmployeesCount').textContent = appState.employees.length;
+
+            const currentOrders = appState.orders[appState.activeMeal] || [];
+            const orderedNamesSet = new Set(currentOrders.map(o => o.name.trim().toLowerCase()));
+
+            const filtered = appState.employees.filter(name => {
+                const lower = name.trim().toLowerCase();
+                if (search && !lower.includes(search)) return false;
+
+                const isOrdered = orderedNamesSet.has(lower);
+                const isVrOk = vrOkEmployeesSet.has(lower);
+
+                if (filter === 'pending_order' && isOrdered) return false;
+                if (filter === 'ordered' && !isOrdered) return false;
+                if (filter === 'vr_ok' && !isVrOk) return false;
+                if (filter === 'vr_pending' && isVrOk) return false;
+
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `<div class="col-span-full text-center py-4 text-xs text-slate-400">Nenhum funcionário encontrado com este filtro.</div>`;
+                return;
+            }
+
+            grid.innerHTML = filtered.map(name => {
+                const lower = name.trim().toLowerCase();
+                const isOrdered = orderedNamesSet.has(lower);
+                const isSelected = currentSelectedName === lower;
+                const isVrOk = vrOkEmployeesSet.has(lower);
+
+                let btnStyle = 'bg-white border-slate-200 text-slate-700 hover:border-orange-400 hover:bg-orange-50/50';
+                if (isSelected) {
+                    btnStyle = 'bg-orange-600 border-orange-600 text-white shadow-sm ring-2 ring-orange-200';
+                } else if (isOrdered) {
+                    btnStyle = 'bg-emerald-50/80 border-emerald-200 text-emerald-800 hover:border-emerald-400';
+                } else if (isVrOk) {
+                    btnStyle = 'bg-sky-50/70 border-sky-200 text-slate-700 hover:border-sky-400';
+                }
+
+                const vrBadge = isVrOk
+                    ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${isSelected ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'} shrink-0">VR OK</span>`
+                    : '';
+
+                return `
+                    <button type="button" onclick="selectEmployeeName('${escapeJsString(name)}')"
+                        class="text-left px-2.5 py-2 rounded-xl border text-xs font-semibold transition flex items-center justify-between gap-1.5 truncate cursor-pointer ${btnStyle}">
+                        <span class="truncate">${escapeHtml(name)}</span>
+                        <span class="flex items-center gap-1 shrink-0">
+                            ${vrBadge}
+                            <span class="text-[11px]">${isOrdered ? '✅' : (isSelected ? '👉' : '')}</span>
+                        </span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectEmployeeName(name) {
+            const currentOrders = appState.orders[appState.activeMeal] || [];
+            const existing = currentOrders.find(o => o.name.trim().toLowerCase() === name.trim().toLowerCase());
+
+            if (existing) {
+                editOrder(existing.id);
+                showToast(`Editando pedido de ${name}`, '✏️');
+            } else {
+                resetOrderForm(false);
+                document.getElementById('employeeNameInput').value = name;
+                renderEmployeeSelectorGrid();
+            }
+        }
+
+        // =========================================================================
+        // 6. RENDERIZAÇÃO DO CARDÁPIO (PRATOS E ACOMPANHAMENTOS)
+        // =========================================================================
+        function renderMenuOptions() {
+            const meal = appState.activeMeal;
+            if (meal === 'cafe') return;
+
+            const menu = appState.menus[meal];
+            if (!selectedDish || !menu.dishes.includes(selectedDish)) {
+                selectedDish = menu.dishes[0] || '';
+            }
+
+            const dishesGrid = document.getElementById('mainDishesGrid');
+            dishesGrid.innerHTML = menu.dishes.map(dish => {
+                const active = dish === selectedDish;
+                const cls = active
+                    ? 'bg-orange-600 text-white border-orange-600 shadow-sm ring-2 ring-orange-200'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-orange-300 hover:bg-orange-50/40';
+                return `
+                    <button type="button" onclick="selectMainDish('${escapeJsString(dish)}')"
+                        class="p-3 rounded-xl border text-left text-xs sm:text-sm font-extrabold transition flex items-center justify-between cursor-pointer ${cls}">
+                        <span>${escapeHtml(dish)}</span>
+                        <span>${active ? '🔘' : '⚪'}</span>
+                    </button>
+                `;
+            }).join('');
+
+            const sidesGrid = document.getElementById('sidesGrid');
+            sidesGrid.innerHTML = menu.sides.map(side => {
+                const checked = selectedSides.has(side);
+                const cls = checked
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200';
+                return `
+                    <button type="button" onclick="toggleSide('${escapeJsString(side)}')"
+                        class="px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${cls}">
+                        <span>${checked ? '☑️' : '⬜'}</span>
+                        <span>${escapeHtml(side)}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectMainDish(dish) {
+            selectedDish = dish;
+            renderMenuOptions();
+        }
+
+        function toggleSide(side) {
+            if (selectedSides.has(side)) {
+                selectedSides.delete(side);
+            } else {
+                selectedSides.add(side);
+            }
+            renderMenuOptions();
+        }
+
+        function toggleAllSides(markAll) {
+            const menu = appState.menus[appState.activeMeal];
+            selectedSides.clear();
+            if (markAll) {
+                menu.sides.forEach(s => selectedSides.add(s));
+            }
+            renderMenuOptions();
+        }
+
+        // =========================================================================
+        // 7. CRIAR, EDITAR E EXCLUIR PEDIDOS
+        // =========================================================================
+        function handleOrderSubmit(event) {
+            event.preventDefault();
+            const meal = appState.activeMeal;
+            const nameInput = document.getElementById('employeeNameInput');
+            const name = nameInput.value.trim();
+
+            if (!name) {
+                showToast('Informe o nome do funcionário!', '⚠️');
+                nameInput.focus();
+                return;
+            }
+
+            const editingId = document.getElementById('editingOrderId').value;
+            const obs = document.getElementById('orderObsInput').value.trim();
+            const size = meal === 'cafe' ? 'Padrão' : document.getElementById('mealSizeInput').value;
+            const dish = meal === 'cafe'
+                ? (appState.menus.cafe.standardDesc || defaultMenus.cafe.standardDesc)
+                : selectedDish;
+            const sides = meal === 'cafe'
+                ? []
+                : appState.menus[meal].sides.filter(s => selectedSides.has(s));
+
+            const orderObj = {
+                id: editingId || ('ord-' + Date.now()),
+                name,
+                dish,
+                sides,
+                size,
+                obs
+            };
+
+            const list = appState.orders[meal];
+            if (editingId) {
+                const idx = list.findIndex(o => o.id === editingId);
+                if (idx !== -1) list[idx] = orderObj;
+                showToast(`Pedido de ${name} atualizado!`, '✅');
+            } else {
+                // Evita duplicar se já existir com o mesmo nome
+                const existingIdx = list.findIndex(o => o.name.trim().toLowerCase() === name.toLowerCase());
+                if (existingIdx !== -1) {
+                    orderObj.id = list[existingIdx].id;
+                    list[existingIdx] = orderObj;
+                    showToast(`Pedido de ${name} atualizado!`, '✅');
+                } else {
+                    list.push(orderObj);
+                    showToast(`Pedido de ${name} adicionado!`, '🍱');
+                }
+            }
+
+            // Adiciona automaticamente à lista fixa caso seja um nome novo
+            if (!appState.employees.some(e => e.trim().toLowerCase() === name.toLowerCase())) {
+                appState.employees.push(name);
+            }
+
+            saveState();
+            resetOrderForm(false);
+            renderAll();
+        }
+
+        function editOrder(orderId) {
+            const meal = appState.activeMeal;
+            const order = appState.orders[meal].find(o => o.id === orderId);
+            if (!order) return;
+
+            document.getElementById('editingOrderId').value = order.id;
+            document.getElementById('employeeNameInput').value = order.name;
+            document.getElementById('orderObsInput').value = order.obs || '';
+
+            if (meal !== 'cafe') {
+                document.getElementById('mealSizeInput').value = order.size || 'Padrão';
+                selectedDish = order.dish;
+                selectedSides = new Set(order.sides || []);
+            }
+
+            document.getElementById('submitBtnText').textContent = 'Salvar Alterações';
+            document.getElementById('cancelEditBtn').classList.remove('hidden');
+
+            renderMenuOptions();
+            renderEmployeeSelectorGrid();
+            document.getElementById('orderForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function deleteOrder(orderId) {
+            const meal = appState.activeMeal;
+            appState.orders[meal] = appState.orders[meal].filter(o => o.id !== orderId);
+            if (document.getElementById('editingOrderId').value === orderId) {
+                resetOrderForm(false);
+            }
+            saveState();
+            renderAll();
+            showToast('Pedido removido.', '🗑️');
+        }
+
+        function resetOrderForm(shouldRender = true) {
+            const meal = appState.activeMeal;
+            document.getElementById('editingOrderId').value = '';
+            document.getElementById('employeeNameInput').value = '';
+            document.getElementById('orderObsInput').value = '';
+            document.getElementById('mealSizeInput').value = 'Padrão';
+            document.getElementById('cancelEditBtn').classList.add('hidden');
+            document.getElementById('submitBtnText').textContent =
+                meal === 'cafe' ? 'Confirmar Café Individual' : 'Adicionar Pedido';
+
+            if (meal !== 'cafe') {
+                const menu = appState.menus[meal];
+                selectedDish = menu.dishes[0] || '';
+                selectedSides = new Set(menu.sides);
+            }
+
+            if (shouldRender) {
+                renderMenuOptions();
+                renderEmployeeSelectorGrid();
+            }
+        }
+
+        // =========================================================================
+        // 8. RESUMO DA COZINHA E LISTA DETALHADA
+        // =========================================================================
+        function renderSummaryAndOrders() {
+            const meal = appState.activeMeal;
+            const list = appState.orders[meal];
+            const summaryContainer = document.getElementById('summaryContainer');
+            const ordersContainer = document.getElementById('ordersListContainer');
+            const totalBadge = document.getElementById('totalOrdersBadge');
+
+            totalBadge.textContent = `${list.length} ${list.length === 1 ? 'pedido' : 'pedidos'}`;
+
+            if (list.length === 0) {
+                summaryContainer.innerHTML = `<p class="text-xs text-slate-400 italic">Nenhum pedido registrado nesta refeição ainda.</p>`;
+                ordersContainer.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">Nenhum pedido lançado ainda. Selecione um funcionário à esquerda para começar.</div>`;
+                return;
+            }
+
+            // Resumo quantitativo
+            if (meal === 'cafe') {
+                const totalKits = list.length;
+                summaryContainer.innerHTML = `
+                    <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5 text-xs">
+                        <div class="flex justify-between font-bold text-slate-800">
+                            <span>☕ Kits Café da Manhã:</span>
+                            <span class="text-amber-700 font-black">${totalKits}x</span>
+                        </div>
+                        <div class="flex justify-between text-slate-600">
+                            <span>🥖 Pães com Manteiga:</span>
+                            <span class="font-bold">${totalKits} unidades</span>
+                        </div>
+                        <div class="flex justify-between text-slate-600">
+                            <span>🥪 Pães com Frios:</span>
+                            <span class="font-bold">${totalKits} unidades</span>
+                        </div>
+                        <div class="flex justify-between text-slate-800 pt-1 border-t border-amber-200 font-extrabold">
+                            <span>Total Geral de Pães:</span>
+                            <span>${totalKits * 2} pães</span>
+                        </div>
+                    </div>
+                `;
+            } else {
+                const counts = {};
+                list.forEach(o => {
+                    const key = o.size && o.size !== 'Padrão' ? `${o.dish} (${o.size})` : o.dish;
+                    counts[key] = (counts[key] || 0) + 1;
+                });
+
+                const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+                summaryContainer.innerHTML = sorted.map(([dishName, qty]) => `
+                    <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80">
+                        <span class="text-xs font-extrabold text-slate-700">${escapeHtml(dishName)}</span>
+                        <span class="px-2.5 py-0.5 rounded-lg bg-orange-600 text-white text-xs font-black">${qty}x</span>
+                    </div>
+                `).join('');
+            }
+
+            // Lista detalhada por funcionário
+            const allSides = appState.menus[meal].sides || [];
+            ordersContainer.innerHTML = list.map((order, idx) => {
+                let sidesText = '';
+                if (meal !== 'cafe') {
+                    if (!order.sides || order.sides.length === 0) {
+                        sidesText = '<span class="text-rose-600 font-semibold">Sem acompanhamentos</span>';
+                    } else if (order.sides.length === allSides.length && allSides.length > 0) {
+                        sidesText = `Completo (${escapeHtml(order.sides.join(', '))})`;
+                    } else {
+                        const missing = allSides.filter(s => !order.sides.includes(s));
+                        sidesText = `${escapeHtml(order.sides.join(', '))}` +
+                            (missing.length > 0 ? ` <span class="text-amber-700 italic">(Sem ${escapeHtml(missing.join(', '))})</span>` : '');
+                    }
+                }
+
+                return `
+                    <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white transition flex items-start justify-between gap-2">
+                        <div class="space-y-1 min-w-0">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-black text-orange-600">#${idx + 1}</span>
+                                <span class="text-sm font-extrabold text-slate-800 truncate">${escapeHtml(order.name)}</span>
+                                ${order.size && order.size !== 'Padrão' ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">${escapeHtml(order.size)}</span>` : ''}
+                            </div>
+                            <div class="text-xs font-bold text-slate-700">
+                                ${meal === 'cafe' ? '☕' : '🍽️'} ${escapeHtml(order.dish)}
+                            </div>
+                            ${meal !== 'cafe' ? `<div class="text-[11px] text-slate-500">🥗 ${sidesText}</div>` : ''}
+                            ${order.obs ? `<div class="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md inline-block">⚠️ Obs: ${escapeHtml(order.obs)}</div>` : ''}
+                        </div>
+
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="editOrder('${escapeJsString(order.id)}')" title="Editar pedido"
+                                class="p-2 rounded-lg bg-white border border-slate-200 hover:border-orange-400 text-slate-600 hover:text-orange-600 text-xs transition cursor-pointer">
+                                ✏️
+                            </button>
+                            <button type="button" onclick="deleteOrder('${escapeJsString(order.id)}')" title="Excluir pedido"
+                                class="p-2 rounded-lg bg-white border border-slate-200 hover:border-rose-400 text-slate-600 hover:text-rose-600 text-xs transition cursor-pointer">
+                                🗑️
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // =========================================================================
+        // 9. RELATÓRIO WHATSAPP (COMPLETO OU SÓ NOMES)
+        // =========================================================================
+        function setReportMode(mode) {
+            appState.reportMode = mode;
+            saveState();
+
+            const btnFull = document.getElementById('repMode-full');
+            const btnNames = document.getElementById('repMode-names');
+
+            if (mode === 'full') {
+                btnFull.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer bg-white text-slate-800 shadow-sm';
+                btnNames.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer text-slate-500 hover:text-slate-700';
+            } else {
+                btnNames.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer bg-white text-slate-800 shadow-sm';
+                btnFull.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer text-slate-500 hover:text-slate-700';
+            }
+
+            renderReport();
+        }
+
+        function renderReport() {
+            const meal = appState.activeMeal;
+            const list = appState.orders[meal];
+            const dateStr = appState.date;
+            const previewEl = document.getElementById('whatsappPreview');
+
+            const mealTitles = {
+                cafe: 'CAFÉ DA MANHÃ',
+                almoco: 'PEDIDO DE MARMITAS (ALMOÇO)',
+                janta: 'PEDIDO DE MARMITAS (JANTA)'
+            };
+            const mealIcons = {
+                cafe: '☕',
+                almoco: '🍱',
+                janta: '🌙'
+            };
+
+            // Modo 2: Apenas lista nominal separada
+            if (appState.reportMode === 'names') {
+                const orderedSet = new Set(list.map(o => o.name.trim().toLowerCase()));
+                const pendingEmployees = appState.employees.filter(e => !orderedSet.has(e.trim().toLowerCase()));
+
+                let lines = [];
+                lines.push(`${mealIcons[meal]} *LISTA DE NOMES - ${mealTitles[meal]}*`);
+                lines.push(`📅 Data: *${dateStr}*`);
+                lines.push(`✅ Confirmados: *${list.length}* | ⏳ Faltam: *${pendingEmployees.length}*`);
+                lines.push(`------------------------------`);
+                lines.push(`📋 *FUNCIONÁRIOS CONFIRMADOS (${list.length}):*`);
+
+                if (list.length === 0) {
+                    lines.push(`_Nenhum funcionário confirmado ainda._`);
+                } else {
+                    list.forEach((o, i) => {
+                        lines.push(`${i + 1}. ${o.name}`);
+                    });
+                }
+
+                if (pendingEmployees.length > 0) {
+                    lines.push(``);
+                    lines.push(`⏳ *AINDA NÃO PEDIRAM (${pendingEmployees.length}):*`);
+                    pendingEmployees.forEach((name, i) => {
+                        lines.push(`${i + 1}. ${name}`);
+                    });
+                }
+
+                previewEl.value = lines.join('\n');
+                return;
+            }
+
+            // Modo 1: Relatório Completo para Fornecedor
+            if (list.length === 0) {
+                previewEl.value = `${mealIcons[meal]} *${mealTitles[meal]} - ${dateStr}*\n\nNenhum pedido lançado até o momento.`;
+                return;
+            }
+
+            let lines = [];
+            lines.push(`${mealIcons[meal]} *${mealTitles[meal]} - ${dateStr}*`);
+
+            if (meal === 'cafe') {
+                const total = list.length;
+                const kitDesc = appState.menus.cafe.standardDesc || defaultMenus.cafe.standardDesc;
+                lines.push(`📦 *Total: ${total} ${total === 1 ? 'kit café' : 'kits café'}*`);
+                lines.push(`------------------------------`);
+                lines.push(`📊 *RESUMO PARA PREPARO:*`);
+                lines.push(`• Kit Padrão: ${kitDesc}`);
+                lines.push(`• *${total}x* Pão com Manteiga`);
+                lines.push(`• *${total}x* Pão com Frios`);
+                lines.push(`• 🥖 *Total de Pães: ${total * 2} unidades*`);
+                lines.push(`• ☕ Café Preto e Leite para ${total} pessoas`);
+                lines.push(`------------------------------`);
+                lines.push(`📋 *LISTA DE FUNCIONÁRIOS (${total}):*`);
+                list.forEach((o, i) => {
+                    lines.push(`*${i + 1}. ${o.name}*${o.obs ? ` _(Obs: ${o.obs})_` : ''}`);
+                });
+            } else {
+                lines.push(`📦 *Total: ${list.length} ${list.length === 1 ? 'marmita' : 'marmitas'}*`);
+                lines.push(`------------------------------`);
+                lines.push(`📊 *RESUMO POR OPÇÃO:*`);
+
+                const counts = {};
+                list.forEach(o => {
+                    const key = o.size && o.size !== 'Padrão' ? `${o.dish} (${o.size})` : o.dish;
+                    counts[key] = (counts[key] || 0) + 1;
+                });
+
+                Object.entries(counts)
+                    .sort((a, b) => b[1] - a[1])
+                    .forEach(([dishName, qty]) => {
+                        lines.push(`• ${qty}x ${dishName}`);
+                    });
+
+                lines.push(`------------------------------`);
+                lines.push(`📋 *LISTA DETALHADA (POR FUNCIONÁRIO):*`);
+
+                const allSides = appState.menus[meal].sides || [];
+                list.forEach((o, i) => {
+                    lines.push(``);
+                    const sizeTag = o.size && o.size !== 'Padrão' ? ` [${o.size}]` : '';
+                    lines.push(`*${i + 1}. ${o.name}*${sizeTag}`);
+                    lines.push(`   🍽️ Prato: *${o.dish}*`);
+
+                    if (!o.sides || o.sides.length === 0) {
+                        lines.push(`   🥗 Acomp.: Sem acompanhamentos`);
+                    } else if (o.sides.length === allSides.length && allSides.length > 0) {
+                        lines.push(`   🥗 Acomp.: Completo (${o.sides.join(', ')})`);
+                    } else {
+                        const missing = allSides.filter(s => !o.sides.includes(s));
+                        const missingStr = missing.length > 0 ? ` *(Sem ${missing.join(', ')})*` : '';
+                        lines.push(`   🥗 Acomp.: ${o.sides.join(', ')}${missingStr}`);
+                    }
+
+                    if (o.obs) {
+                        lines.push(`   ⚠️ Obs: _${o.obs}_`);
+                    }
+                });
+            }
+
+            lines.push(``);
+            lines.push(`Obrigado! 🙏`);
+
+            previewEl.value = lines.join('\n');
+        }
+
+        function copyReportToClipboard() {
+            const textarea = document.getElementById('whatsappPreview');
+            textarea.select();
+            textarea.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast('Relatório copiado para a área de transferência!', '📋');
+            } catch (err) {
+                showToast('Não foi possível copiar automaticamente.', '⚠️');
+            }
+            window.getSelection().removeAllRanges();
+        }
+
+        function sendToWhatsApp() {
+            const text = document.getElementById('whatsappPreview').value;
+            const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+            window.open(url, '_blank');
+        }
+
+        // =========================================================================
+        // 10. MODAIS DE GERENCIAMENTO (NOMES, CARDÁPIO, LIMPEZA, ATALHO)
+        // =========================================================================
+        function openEmployeesModal() {
+            document.getElementById('editEmployeesListInput').value = appState.employees.join('\n');
+            const modal = document.getElementById('employeesModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeEmployeesModal() {
+            const modal = document.getElementById('employeesModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function restoreDefaultEmployees() {
+            document.getElementById('editEmployeesListInput').value = defaultEmployeesList.join('\n');
+            showToast('24 nomes padrão carregados. Clique em Salvar Nomes.', '🔄');
+        }
+
+        function saveEmployeesList() {
+            const raw = document.getElementById('editEmployeesListInput').value;
+            const lines = raw
+                .split('\n')
+                .map(l => l.replace(/^\d+[\.\-\)]\s*/, '').trim())
+                .filter(Boolean);
+
+            if (lines.length === 0) {
+                showToast('Adicione pelo menos um funcionário!', '⚠️');
+                return;
+            }
+
+            // Remove duplicados mantendo a ordem
+            const seen = new Set();
+            const unique = [];
+            lines.forEach(name => {
+                const lower = name.toLowerCase();
+                if (!seen.has(lower)) {
+                    seen.add(lower);
+                    unique.push(name);
+                }
+            });
+
+            appState.employees = unique;
+            saveState();
+            closeEmployeesModal();
+            renderAll();
+            showToast(`Lista atualizada com ${unique.length} funcionários!`, '👥');
+        }
+
+        function openMenuModal() {
+            const meal = appState.activeMeal;
+            const menu = appState.menus[meal];
+            const modal = document.getElementById('menuModal');
+            const title = document.getElementById('menuModalTitle');
+
+            if (meal === 'cafe') {
+                title.textContent = '✏️ Editar Kit do Café da Manhã';
+                document.getElementById('cafeMenuEditFields').classList.remove('hidden');
+                document.getElementById('regularMenuEditFields').classList.add('hidden');
+                document.getElementById('editCafeDescInput').value = menu.standardDesc || defaultMenus.cafe.standardDesc;
+            } else {
+                title.textContent = meal === 'almoco' ? '✏️ Editar Cardápio do Almoço' : '✏️ Editar Cardápio da Janta';
+                document.getElementById('cafeMenuEditFields').classList.add('hidden');
+                document.getElementById('regularMenuEditFields').classList.remove('hidden');
+                document.getElementById('editDishesInput').value = menu.dishes.join('\n');
+                document.getElementById('editSidesInput').value = menu.sides.join('\n');
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeMenuModal() {
+            const modal = document.getElementById('menuModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveMenuConfig() {
+            const meal = appState.activeMeal;
+
+            if (meal === 'cafe') {
+                const desc = document.getElementById('editCafeDescInput').value.trim();
+                if (!desc) {
+                    showToast('Digite a descrição do café da manhã!', '⚠️');
+                    return;
+                }
+                appState.menus.cafe.standardDesc = desc.toUpperCase();
+            } else {
+                const dishes = document.getElementById('editDishesInput').value
+                    .split('\n').map(s => s.trim().toUpperCase()).filter(Boolean);
+                const sides = document.getElementById('editSidesInput').value
+                    .split('\n').map(s => s.trim().toUpperCase()).filter(Boolean);
+
+                if (dishes.length === 0) {
+                    showToast('Informe pelo menos um prato principal!', '⚠️');
+                    return;
+                }
+
+                appState.menus[meal].dishes = dishes;
+                appState.menus[meal].sides = sides;
+                selectedDish = dishes[0];
+                selectedSides = new Set(sides);
+            }
+
+            saveState();
+            closeMenuModal();
+            renderAll();
+            showToast('Cardápio atualizado com sucesso!', '✏️');
+        }
+
+        function openClearConfirmModal() {
+            const modal = document.getElementById('clearConfirmModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeClearConfirmModal() {
+            const modal = document.getElementById('clearConfirmModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmClearCurrentMeal() {
+            appState.orders[appState.activeMeal] = [];
+            saveState();
+            resetOrderForm(false);
+            closeClearConfirmModal();
+            renderAll();
+            showToast('Pedidos desta refeição foram limpos!', '🗑️');
+        }
+
+        function openInstallModal() {
+            const modal = document.getElementById('installModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeInstallModal() {
+            const modal = document.getElementById('installModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function downloadDesktopShortcut() {
+            const urlContent = `[InternetShortcut]\r\nURL=${window.location.href}\r\nIconIndex=0\r\n`;
+            const blob = new Blob([urlContent], { type: 'application/internet-shortcut' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'Controle de Refeicoes.url';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            showToast('Atalho baixado! Mova para a Área de Trabalho.', '📲');
+        }
+
+        // =========================================================================
+        // 11. RENDERIZAÇÃO GERAL E INICIALIZAÇÃO
+        // =========================================================================
+        function renderAll() {
+            document.getElementById('menuDateInput').value = appState.date;
+            updateTabsUI();
+            renderEmployeeSelectorGrid();
+            renderMenuOptions();
+            renderSummaryAndOrders();
+            setReportModeUIOnly();
+            renderReport();
+        }
+
+        function setReportModeUIOnly() {
+            const btnFull = document.getElementById('repMode-full');
+            const btnNames = document.getElementById('repMode-names');
+            if (appState.reportMode === 'full') {
+                btnFull.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer bg-white text-slate-800 shadow-sm';
+                btnNames.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer text-slate-500 hover:text-slate-700';
+            } else {
+                btnNames.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer bg-white text-slate-800 shadow-sm';
+                btnFull.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer text-slate-500 hover:text-slate-700';
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            const activeMenu = appState.menus[appState.activeMeal];
+            if (activeMenu && activeMenu.dishes.length > 0) {
+                selectedDish = activeMenu.dishes[0];
+                selectedSides = new Set(activeMenu.sides || []);
+            }
+            renderAll();
+        });
+    </script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
+</body>
+</html>
