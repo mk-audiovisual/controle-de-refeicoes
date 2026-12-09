@@ -336,6 +336,8 @@
                         <span>📲</span>
                         <span>Enviar WhatsApp</span>
                     </button>
+                    <button type="button" onclick="copyOrderLink()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold shadow hover:bg-slate-800 transition cursor-pointer">🔗 Copiar link do pedido p/ equipe</button>
+                    <button type="button" onclick="sendOrderLinkWhatsApp()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-green-600 text-white text-sm font-bold shadow hover:bg-green-700 transition cursor-pointer">📲 Enviar link do pedido no WhatsApp</button>
                 </div>
             </section>
 
@@ -410,6 +412,15 @@
                     <input type="text" id="editCafeDescInput"
                         class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold focus:border-orange-500 outline-none">
                 </div>
+            </div>
+
+            <!-- Foto do cardápio (JPEG) -->
+            <div class="space-y-2">
+                <label class="block text-xs font-bold text-slate-700">Foto do cardápio (JPEG que chega no celular)</label>
+                <input type="file" id="menuPhotoInput" accept="image/*" onchange="handleMenuPhoto(this)"
+                    class="w-full p-2 rounded-xl border border-slate-300 text-sm">
+                <img id="menuPhotoPreview" class="w-full rounded-xl hidden" alt="Foto do cardápio">
+                <button type="button" onclick="removeMenuPhoto()" class="text-xs font-bold text-red-600">Remover foto do cardápio</button>
             </div>
 
             <!-- Campos para Almoço e Janta -->
@@ -627,6 +638,7 @@
 
         let selectedDish = '';
         let selectedSides = new Set();
+        if(!appState.menuPhotos) appState.menuPhotos = { cafe: '', almoco: '', janta: '' };
 
         // =========================================================================
         // 2. PERSISTÊNCIA (LOCALSTORAGE)
@@ -1382,6 +1394,7 @@
         }
 
         function openMenuModal() {
+            showMenuPhotoPreview();
             const meal = appState.activeMeal;
             const menu = appState.menus[meal];
             const modal = document.getElementById('menuModal');
@@ -1518,6 +1531,7 @@
         // GOOGLE DRIVE — pasta "Controle de Refeições" (sincronização)
         // =========================================================================
         var DRIVE_CLIENT_ID = "1024156301037-5s6c7nho55rtoh72rv5g4378vj8dl5j8.apps.googleusercontent.com";
+        var ORDER_ENDPOINT = "https://script.google.com/macros/s/AKfycbyb4dnQJ-FJ2nC_xK2TXmkKpYSQawXc-8IDFBHHKUeUMQUgVmXea9J0tEySGriqdgDS/exec";
         var DRIVE_FOLDER_NAME = "Controle de Refeições";
         var DRIVE_FILE_NAME = "controle-de-refeicoes-dados.json";
         var driveToken = null, driveFolderId = null, driveFileId = null, driveSyncTimer = null;
@@ -1621,7 +1635,132 @@
           }
         })();
 
+
+        // =========================================================================
+        // LINK DE PEDIDO PARA A EQUIPE (página isolada, só cardápio + nomes)
+        // =========================================================================
+        var MK_WHATSAPP = "5511959387109";
+        var orderPayload = null, orderSelDish = "", orderSelSides = new Set();
+        function handleMenuPhoto(input){
+          var f = input.files && input.files[0]; if(!f) return;
+          var reader = new FileReader();
+          reader.onload = function(e){
+            var img = new Image();
+            img.onload = function(){
+              var max = 1200, w = img.width, h = img.height;
+              if(w > max){ h = Math.round(h*max/w); w = max; }
+              var cv = document.createElement("canvas"); cv.width=w; cv.height=h;
+              cv.getContext("2d").drawImage(img,0,0,w,h);
+              if(!appState.menuPhotos) appState.menuPhotos = { cafe:"", almoco:"", janta:"" };
+              appState.menuPhotos[appState.activeMeal] = cv.toDataURL("image/jpeg", 0.8);
+              saveState(); showMenuPhotoPreview(); showToast("Foto do cardápio adicionada.");
+            };
+            img.src = e.target.result;
+          };
+          reader.readAsDataURL(f);
+        }
+        function showMenuPhotoPreview(){
+          var img = document.getElementById("menuPhotoPreview");
+          var src = appState.menuPhotos && appState.menuPhotos[appState.activeMeal];
+          if(img){ if(src){ img.src=src; img.classList.remove("hidden"); } else { img.classList.add("hidden"); } }
+        }
+        function removeMenuPhoto(){
+          if(appState.menuPhotos) appState.menuPhotos[appState.activeMeal] = "";
+          saveState(); showMenuPhotoPreview(); showToast("Foto do cardápio removida.");
+        }
+        function encodeOrderPayload(obj){
+          var s = unescape(encodeURIComponent(JSON.stringify(obj)));
+          return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+        }
+        function decodeOrderPayload(str){
+          str = str.replace(/-/g,"+").replace(/_/g,"/");
+          while(str.length % 4) str += "=";
+          return JSON.parse(decodeURIComponent(escape(atob(str))));
+        }
+        function buildOrderLink(){
+          var meal = appState.activeMeal;
+          var menu = appState.menus[meal] || { dishes: [], sides: [] };
+          var payload = { date: appState.date, meal: meal, dishes: menu.dishes || [], sides: menu.sides || [],
+            employees: appState.employees || [], photo: (appState.menuPhotos && appState.menuPhotos[meal]) || "", cafeDesc: (menu.cafeDesc || "") };
+          var base = location.origin + location.pathname;
+          return base + "?pedido=" + meal + "#m=" + encodeOrderPayload(payload);
+        }
+        function copyOrderLink(){
+          var link = buildOrderLink();
+          if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(link).then(function(){ showToast("Link do pedido copiado. Envie à equipe no WhatsApp."); }); }
+          else { prompt("Copie o link do pedido:", link); }
+        }
+        function sendOrderLinkWhatsApp(){
+          var mealName = appState.activeMeal === "cafe" ? "Café da Manhã" : (appState.activeMeal === "almoco" ? "Almoço" : "Janta");
+          var msg = "Olá! Faça seu pedido do " + mealName + " (" + appState.date + ") neste link: " + buildOrderLink() + " — escolha seu nome e o que você quer comer.";
+          window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank");
+        }
+        function openOrderPage(){
+          var params = new URLSearchParams(location.search);
+          if(!params.get("pedido")) return false;
+          var payload = null;
+          try { var m = location.hash.match(/#m=(.+)$/); if(m) payload = decodeOrderPayload(m[1]); } catch(e){}
+          if(!payload) { document.body.innerHTML = "<div style='padding:40px;font-family:sans-serif;text-align:center'>Não foi possível abrir este pedido. Peça para enviarem o link de novo.</div>"; return true; }
+          orderPayload = payload;
+          document.querySelectorAll("body > *:not(#orderPage)").forEach(function(el){ el.style.display = "none"; });
+          var page = document.getElementById("orderPage"); page.classList.remove("hidden");
+          var mealName = payload.meal === "cafe" ? "Café da Manhã" : (payload.meal === "almoco" ? "Almoço (Marmita)" : "Janta");
+          document.getElementById("orderPageTitle").textContent = mealName + " — " + payload.date + ". Escolha seu nome e o que você quer comer.";
+          var photo = document.getElementById("orderMenuPhoto");
+          if(payload.photo){ photo.src = payload.photo; photo.classList.remove("hidden"); }
+          var sel = document.getElementById("orderNameSelect");
+          sel.innerHTML = '<option value="">Selecione seu nome...</option>' + payload.employees.map(function(n){ return '<option value="'+escapeHtml(n)+'">'+escapeHtml(n)+'</option>'; }).join("");
+          var dishes = document.getElementById("orderDishes");
+          dishes.innerHTML = payload.dishes.map(function(d){ return '<button type="button" data-v="'+escapeHtml(d)+'" onclick="orderPickDish(this, this.dataset.v)" class="order-dish text-left p-3 rounded-xl border border-slate-300 text-sm font-bold">'+escapeHtml(d)+'</button>'; }).join("") || "<p class='text-sm text-slate-500'>Cardápio em breve.</p>";
+          var sides = document.getElementById("orderSides");
+          sides.innerHTML = payload.sides.map(function(s){ return '<button type="button" data-v="'+escapeHtml(s)+'" onclick="orderToggleSide(this, this.dataset.v)" class="order-side text-left p-2 rounded-xl border border-slate-300 text-sm font-semibold">'+escapeHtml(s)+'</button>'; }).join("");
+          if(payload.dishes && payload.dishes.length){ orderSelDish = payload.dishes[0]; }
+          return true;
+        }
+        function orderPickDish(btn, dish){
+          orderSelDish = dish;
+          document.querySelectorAll(".order-dish").forEach(function(b){ b.classList.remove("bg-orange-500","text-white"); });
+          btn.classList.add("bg-orange-500","text-white");
+        }
+        function orderToggleSide(btn, side){
+          if(orderSelSides.has(side)){ orderSelSides.delete(side); btn.classList.remove("bg-orange-500","text-white"); }
+          else { orderSelSides.add(side); btn.classList.add("bg-orange-500","text-white"); }
+        }
+        function submitPublicOrder(){
+          var name = document.getElementById("orderNameSelect").value;
+          if(!name){ alert("Escolha seu nome na lista."); return; }
+          if(!orderSelDish){ alert("Escolha o prato principal."); return; }
+          var order = { id: "ord-pub-" + Date.now(), name: name, dish: orderSelDish, sides: Array.from(orderSelSides), size: document.getElementById("orderSizeSelect").value, obs: document.getElementById("orderObsInput").value, meal: orderPayload.meal, date: orderPayload.date };
+          var doneMsg = document.getElementById("orderDoneMsg");
+          function confirmOrder(){
+            doneMsg.textContent = "Pedido registrado! Obrigado.";
+            doneMsg.classList.remove("hidden");
+          }
+          // 1) Tenta gravar direto no JSON do Drive pelo endpoint do sistema
+          if(ORDER_ENDPOINT){
+            fetch(ORDER_ENDPOINT, { method: "POST", mode: "no-cors", headers: {"Content-Type":"text/plain"}, body: JSON.stringify({ action: "addOrder", order: order }) })
+              .then(function(){ confirmOrder(); })
+              .catch(function(){ queuePublicOrder(order); confirmOrder(); });
+            return;
+          }
+          // 2) Sem endpoint configurado: grava na fila local e tenta o Drive deste aparelho
+          queuePublicOrder(order);
+          if(driveToken){ driveDownload().then(function(){ try{ var raw=localStorage.getItem(STORAGE_KEY); if(raw){ var st=JSON.parse(raw); if(st.orders && st.orders[order.meal]){ st.orders[order.meal].push(order); localStorage.setItem(STORAGE_KEY, JSON.stringify(st)); } } }catch(e){} return driveUpload(); }); }
+          confirmOrder();
+        }
+        function queuePublicOrder(order){
+          try {
+            var outbox = JSON.parse(localStorage.getItem("refeicoes_pedidos_recebidos") || "[]");
+            outbox.push(order); localStorage.setItem("refeicoes_pedidos_recebidos", JSON.stringify(outbox));
+          } catch(e){}
+          try {
+            var raw = localStorage.getItem(STORAGE_KEY);
+            if(raw){ var st = JSON.parse(raw); if(st.orders && st.orders[order.meal]){ st.orders[order.meal].push(order); localStorage.setItem(STORAGE_KEY, JSON.stringify(st)); } }
+          } catch(e){}
+        }
+
         window.addEventListener('DOMContentLoaded', () => {
+            if(openOrderPage()) return;
             loadState();
             const activeMenu = appState.menus[appState.activeMeal];
             if (activeMenu && activeMenu.dishes.length > 0) {
@@ -1632,5 +1771,43 @@
         });
     </script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
+
+    <!-- PÁGINA ISOLADA DE PEDIDO (link enviado à equipe) -->
+    <div id="orderPage" class="hidden min-h-screen bg-slate-50 p-4">
+      <div class="max-w-lg mx-auto bg-white rounded-2xl shadow p-5 space-y-4">
+        <div class="text-center">
+          <div class="text-3xl">🍱</div>
+          <h1 class="text-lg font-extrabold text-slate-800">Faça seu pedido</h1>
+          <p id="orderPageTitle" class="text-sm text-slate-500">Escolha seu nome e o que você quer comer.</p>
+        </div>
+        <img id="orderMenuPhoto" class="w-full rounded-xl hidden" alt="Cardápio do dia">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Seu nome</label>
+          <select id="orderNameSelect" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Prato principal</label>
+          <div id="orderDishes" class="grid grid-cols-1 gap-2"></div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Acompanhamentos</label>
+          <div id="orderSides" class="grid grid-cols-2 gap-2"></div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Tamanho</label>
+          <select id="orderSizeSelect" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold">
+            <option>Padrão</option><option>Grande</option><option>Pequena</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Observação (opcional)</label>
+          <input id="orderObsInput" type="text" placeholder="Ex.: sem cebola" class="w-full p-3 rounded-xl border border-slate-300 text-sm">
+        </div>
+        <button onclick="submitPublicOrder()" class="w-full py-3 rounded-xl bg-orange-500 text-white font-extrabold shadow">Enviar meu pedido</button>
+        <p id="orderDoneMsg" class="hidden text-center text-sm font-bold text-green-700">Pedido enviado! Obrigado.</p>
+        <p class="text-center text-xs text-slate-400">Você só vê o cardápio e a lista de nomes — sem acesso ao resto do sistema.</p>
+      </div>
+    </div>
+
 </body>
 </html>
