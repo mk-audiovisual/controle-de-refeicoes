@@ -128,6 +128,9 @@
                     </button>
                 </div>
 
+                <!-- Equipes -->
+                <div id="teamChips" class="flex flex-wrap gap-2 mb-3"></div>
+
                 <!-- Busca e Filtro rápido -->
                 <div class="flex flex-col sm:flex-row gap-2 mb-3">
                     <div class="relative flex-1">
@@ -371,11 +374,19 @@
             </div>
 
             <p class="text-xs text-slate-500">
-                Coloque <strong>um nome por linha</strong>. Esta lista fica salva mesmo quando você limpar os pedidos do dia.
+                Funcionários por <strong>equipe</strong>. Cada equipe tem um encarregado. Coloque <strong>um nome por linha</strong> dentro de cada equipe.
             </p>
 
-            <textarea id="editEmployeesListInput" rows="12"
-                class="w-full p-3 rounded-xl border border-slate-300 text-sm font-medium focus:border-orange-500 outline-none custom-scrollbar"></textarea>
+            <div id="teamsEditor" class="space-y-3 max-h-80 overflow-y-auto pr-1 custom-scrollbar"></div>
+
+            <div class="flex gap-2">
+                <input id="newTeamNameInput" type="text" placeholder="Nome do novo encarregado (ex.: Carlos)"
+                    class="flex-1 p-2.5 rounded-xl border border-slate-300 text-sm font-semibold outline-none">
+                <button type="button" onclick="addTeam()"
+                    class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer">+ Adicionar equipe</button>
+            </div>
+
+            <textarea id="editEmployeesListInput" rows="12" class="hidden"></textarea>
 
             <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
                 <button type="button" onclick="restoreDefaultEmployees()"
@@ -638,6 +649,26 @@
 
         let selectedDish = '';
         let selectedSides = new Set();
+        // Equipes (encarregados): cada equipe tem um encarregado e seus funcionários.
+        var DEFAULT_TEAMS = ["Alisson", "João Paixão", "Rodrigo"];
+        var selectedTeam = "Todas";
+        function allEmployees(){
+          if(!appState.teams) return appState.employees || [];
+          var out = [];
+          appState.teams.forEach(function(tm){ (tm.members||[]).forEach(function(n){ out.push(n); }); });
+          return out;
+        }
+        function syncEmployeesFromTeams(){
+          if(appState.teams) appState.employees = allEmployees();
+        }
+        function ensureTeams(){
+          if(Array.isArray(appState.teams) && appState.teams.length) { syncEmployeesFromTeams(); return; }
+          var members = Array.isArray(appState.employees) ? appState.employees.slice() : [];
+          appState.teams = DEFAULT_TEAMS.map(function(n){ return { name: n, members: [] }; });
+          appState.teams.push({ name: "Sem equipe", members: members });
+          syncEmployeesFromTeams();
+        }
+        ensureTeams();
         if(!appState.menuPhotos) appState.menuPhotos = { cafe: '', almoco: '', janta: '' };
 
         // =========================================================================
@@ -652,9 +683,13 @@
                         appState.date = parsed.date || '24/11/2026';
                         appState.activeMeal = parsed.activeMeal || 'almoco';
                         appState.reportMode = parsed.reportMode || 'full';
-                        if (Array.isArray(parsed.employees) && parsed.employees.length > 0) {
+                        if (Array.isArray(parsed.teams) && parsed.teams.length > 0) {
+                            appState.teams = parsed.teams;
+                        } else if (Array.isArray(parsed.employees) && parsed.employees.length > 0) {
                             appState.employees = parsed.employees;
+                            appState.teams = null;
                         }
+                        ensureTeams();
                         if (parsed.menus) {
                             appState.menus = {
                                 cafe: parsed.menus.cafe || defaultMenus.cafe,
@@ -774,7 +809,7 @@
         }
 
         function updateCafeCalculationBanner() {
-            const totalPeople = appState.employees.length;
+            const totalPeople = allEmployees().length;
             const desc = appState.menus.cafe.standardDesc || defaultMenus.cafe.standardDesc;
             document.getElementById('cafeStandardDescDisplay').textContent = desc;
             document.getElementById('cafeCalcPeople').textContent = totalPeople;
@@ -789,7 +824,7 @@
             const existingNames = new Set(appState.orders.cafe.map(o => o.name.trim().toLowerCase()));
             let added = 0;
 
-            appState.employees.forEach((empName, idx) => {
+            allEmployees().forEach((empName, idx) => {
                 if (!existingNames.has(empName.trim().toLowerCase())) {
                     appState.orders.cafe.push({
                         id: 'cafe-' + Date.now() + '-' + idx,
@@ -815,18 +850,35 @@
         // =========================================================================
         // 5. GRADE DE SELEÇÃO DE FUNCIONÁRIOS
         // =========================================================================
+        function renderTeamChips(){
+          var wrap = document.getElementById('teamChips');
+          if(!wrap) return;
+          ensureTeams();
+          var teams = [{name:"Todas"}].concat(appState.teams);
+          wrap.innerHTML = teams.map(function(tm){
+            var count = tm.name === "Todas" ? allEmployees().length : (tm.members||[]).length;
+            var active = selectedTeam === tm.name;
+            return '<button type="button" onclick="selectTeam(\''+escapeJsString(tm.name)+'\')" class="px-3 py-1.5 rounded-full text-xs font-bold '+(active ? 'bg-orange-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')+'">'+escapeHtml(tm.name)+' ('+count+')</button>';
+          }).join('');
+        }
+        function selectTeam(name){ selectedTeam = name; renderTeamChips(); renderEmployeeSelectorGrid(); }
         function renderEmployeeSelectorGrid() {
+            renderTeamChips();
             const grid = document.getElementById('employeeSelectorGrid');
             const search = (document.getElementById('employeeSearchInput').value || '').trim().toLowerCase();
             const filter = document.getElementById('employeeFilterSelect').value;
             const currentSelectedName = (document.getElementById('employeeNameInput').value || '').trim().toLowerCase();
 
-            document.getElementById('totalEmployeesCount').textContent = appState.employees.length;
+            document.getElementById('totalEmployeesCount').textContent = allEmployees().length;
 
             const currentOrders = appState.orders[appState.activeMeal] || [];
             const orderedNamesSet = new Set(currentOrders.map(o => o.name.trim().toLowerCase()));
 
-            const filtered = appState.employees.filter(name => {
+            const filtered = allEmployees().filter(name => {
+                if(selectedTeam !== "Todas"){
+                  var tm = appState.teams.find(function(x){ return x.name === selectedTeam; });
+                  if(!tm || !(tm.members||[]).some(function(m){ return m.trim().toLowerCase() === name.trim().toLowerCase(); })) return false;
+                }
                 const lower = name.trim().toLowerCase();
                 if (search && !lower.includes(search)) return false;
 
@@ -1220,7 +1272,7 @@
             // Modo 2: Apenas lista nominal separada
             if (appState.reportMode === 'names') {
                 const orderedSet = new Set(list.map(o => o.name.trim().toLowerCase()));
-                const pendingEmployees = appState.employees.filter(e => !orderedSet.has(e.trim().toLowerCase()));
+                const pendingEmployees = allEmployees().filter(e => !orderedSet.has(e.trim().toLowerCase()));
 
                 let lines = [];
                 lines.push(`${mealIcons[meal]} *LISTA DE NOMES - ${mealTitles[meal]}*`);
@@ -1345,8 +1397,58 @@
         // =========================================================================
         // 10. MODAIS DE GERENCIAMENTO (NOMES, CARDÁPIO, LIMPEZA, ATALHO)
         // =========================================================================
+        function renderTeamsEditor(){
+          ensureTeams();
+          var wrap = document.getElementById('teamsEditor');
+          wrap.innerHTML = appState.teams.map(function(tm, i){
+            return '<div class="border border-slate-200 rounded-xl p-3 space-y-2">'
+              + '<div class="flex items-center gap-2">'
+              + '<span class="text-sm">👷</span>'
+              + '<input data-team-name="'+i+'" value="'+escapeHtml(tm.name)+'" onchange="renameTeam('+i+', this.value)" class="flex-1 p-2 rounded-lg border border-slate-300 text-sm font-extrabold outline-none" placeholder="Nome do encarregado">'
+              + '<button type="button" onclick="removeTeam('+i+')" class="text-red-600 text-xs font-bold px-2">Excluir</button>'
+              + '</div>'
+              + '<textarea data-team-members="'+i+'" rows="4" class="w-full p-2.5 rounded-xl border border-slate-300 text-sm font-medium outline-none custom-scrollbar" placeholder="Um funcionário por linha">'+escapeHtml((tm.members||[]).join('\n'))+'</textarea>'
+              + '</div>';
+          }).join('');
+        }
+        function addTeam(){
+          var name = (document.getElementById('newTeamNameInput').value || '').trim();
+          if(!name){ alert('Digite o nome do encarregado da nova equipe.'); return; }
+          collectTeamsFromEditor();
+          appState.teams.push({ name: name, members: [] });
+          document.getElementById('newTeamNameInput').value = '';
+          renderTeamsEditor();
+        }
+        function renameTeam(i, name){ collectTeamsFromEditor(); appState.teams[i].name = (name||'').trim() || appState.teams[i].name; renderTeamsEditor(); }
+        function removeTeam(i){
+          if(appState.teams.length <= 1){ alert('Deixe pelo menos uma equipe.'); return; }
+          if(!confirm('Excluir a equipe ' + appState.teams[i].name + '? Os nomes dela vão para "Sem equipe".')) return;
+          collectTeamsFromEditor();
+          var removed = appState.teams.splice(i, 1)[0];
+          var sem = appState.teams.find(function(x){ return x.name === 'Sem equipe'; });
+          if(!sem){ sem = { name: 'Sem equipe', members: [] }; appState.teams.push(sem); }
+          (removed.members||[]).forEach(function(n){ if(!sem.members.some(function(m){ return m.toLowerCase()===n.toLowerCase(); })) sem.members.push(n); });
+          renderTeamsEditor();
+        }
+        function collectTeamsFromEditor(){
+          ensureTeams();
+          document.querySelectorAll('#teamsEditor [data-team-name]').forEach(function(inp){
+            var i = parseInt(inp.getAttribute('data-team-name'), 10);
+            var nm = (inp.value||'').trim();
+            if(nm) appState.teams[i].name = nm;
+          });
+          document.querySelectorAll('#teamsEditor [data-team-members]').forEach(function(ta){
+            var i = parseInt(ta.getAttribute('data-team-members'), 10);
+            var lines = ta.value.split('\n').map(function(l){ return l.replace(/^\d+[\.\-\)]\s*/, '').trim(); }).filter(Boolean);
+            var seen = new Set(); var unique = [];
+            lines.forEach(function(n){ var lo=n.toLowerCase(); if(!seen.has(lo)){ seen.add(lo); unique.push(n); } });
+            appState.teams[i].members = unique;
+          });
+          syncEmployeesFromTeams();
+        }
         function openEmployeesModal() {
-            document.getElementById('editEmployeesListInput').value = appState.employees.join('\n');
+            renderTeamsEditor();
+            document.getElementById('editEmployeesListInput').value = allEmployees().join('\n');
             const modal = document.getElementById('employeesModal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
@@ -1359,38 +1461,26 @@
         }
 
         function restoreDefaultEmployees() {
-            document.getElementById('editEmployeesListInput').value = defaultEmployeesList.join('\n');
-            showToast('24 nomes padrão carregados. Clique em Salvar Nomes.', '🔄');
+            appState.teams = DEFAULT_TEAMS.map(function(n){ return { name: n, members: [] }; });
+            appState.teams.push({ name: "Sem equipe", members: defaultEmployeesList.slice() });
+            renderTeamsEditor();
+            showToast('24 nomes padrão carregados em "Sem equipe". Distribua nas equipes e clique em Salvar Nomes.', '🔄');
         }
 
         function saveEmployeesList() {
-            const raw = document.getElementById('editEmployeesListInput').value;
-            const lines = raw
-                .split('\n')
-                .map(l => l.replace(/^\d+[\.\-\)]\s*/, '').trim())
-                .filter(Boolean);
-
-            if (lines.length === 0) {
+            collectTeamsFromEditor();
+            // Remove equipes vazias (exceto "Sem equipe" se for a única)
+            appState.teams = appState.teams.filter(function(tm){ return (tm.members||[]).length > 0 || appState.teams.length === 1; });
+            if(!appState.teams.length) appState.teams = [{ name: "Sem equipe", members: [] }];
+            var total = allEmployees().length;
+            if (total === 0) {
                 showToast('Adicione pelo menos um funcionário!', '⚠️');
                 return;
             }
-
-            // Remove duplicados mantendo a ordem
-            const seen = new Set();
-            const unique = [];
-            lines.forEach(name => {
-                const lower = name.toLowerCase();
-                if (!seen.has(lower)) {
-                    seen.add(lower);
-                    unique.push(name);
-                }
-            });
-
-            appState.employees = unique;
             saveState();
             closeEmployeesModal();
             renderAll();
-            showToast(`Lista atualizada com ${unique.length} funcionários!`, '👥');
+            showToast(`Lista atualizada: ${appState.teams.length} equipes, ${total} funcionários!`, '👥');
         }
 
         function openMenuModal() {
@@ -1578,6 +1668,8 @@
                 });
                 // Não deixa o servidor vazio apagar os dados deste aparelho (nomes, cardápio, foto)
                 if(!incoming.employees || !incoming.employees.length) incoming.employees = appState.employees;
+                if(incoming.teams && incoming.teams.length){ appState.teams = incoming.teams; }
+                else if(appState.teams && appState.teams.length){ incoming.teams = appState.teams; }
                 if(!incoming.menus || !Object.keys(incoming.menus).length) incoming.menus = appState.menus;
                 if(incoming.menuPhotos){ ["cafe","almoco","janta"].forEach(function(m){ if(!incoming.menuPhotos[m] && appState.menuPhotos && appState.menuPhotos[m]) incoming.menuPhotos[m] = appState.menuPhotos[m]; }); }
                 else if(appState.menuPhotos) incoming.menuPhotos = appState.menuPhotos;
@@ -1662,7 +1754,7 @@
           var meal = appState.activeMeal;
           var menu = appState.menus[meal] || { dishes: [], sides: [] };
           var payload = { date: appState.date, meal: meal, dishes: menu.dishes || [], sides: menu.sides || [],
-            employees: appState.employees || [], photo: (appState.menuPhotos && appState.menuPhotos[meal]) || "", cafeDesc: (menu.cafeDesc || "") };
+            employees: allEmployees() || [], teams: appState.teams || [], photo: (appState.menuPhotos && appState.menuPhotos[meal]) || "", cafeDesc: (menu.cafeDesc || "") };
           var base = location.origin + location.pathname;
           return base + "?pedido=" + meal + "#m=" + encodeOrderPayload(payload);
         }
@@ -1689,14 +1781,24 @@
           document.getElementById("orderPageTitle").textContent = mealName + " — " + payload.date + ". Escolha seu nome e o que você quer comer.";
           var photo = document.getElementById("orderMenuPhoto");
           if(payload.photo){ photo.src = payload.photo; photo.classList.remove("hidden"); }
+          var teams = (payload.teams && payload.teams.length) ? payload.teams : [{ name: "Equipe", members: payload.employees || [] }];
+          var teamSel = document.getElementById("orderTeamSelect");
+          teamSel.innerHTML = teams.map(function(tm){ return '<option value="'+escapeHtml(tm.name)+'">'+escapeHtml(tm.name)+' ('+(tm.members||[]).length+')</option>'; }).join("");
           var sel = document.getElementById("orderNameSelect");
-          sel.innerHTML = '<option value="">Selecione seu nome...</option>' + payload.employees.map(function(n){ return '<option value="'+escapeHtml(n)+'">'+escapeHtml(n)+'</option>'; }).join("");
+          sel.innerHTML = '<option value="">Selecione seu nome...</option>' + (teams[0].members||[]).map(function(n){ return '<option value="'+escapeHtml(n)+'">'+escapeHtml(n)+'</option>'; }).join("");
           var dishes = document.getElementById("orderDishes");
           dishes.innerHTML = payload.dishes.map(function(d){ return '<button type="button" data-v="'+escapeHtml(d)+'" onclick="orderPickDish(this, this.dataset.v)" class="order-dish text-left p-3 rounded-xl border border-slate-300 text-sm font-bold">'+escapeHtml(d)+'</button>'; }).join("") || "<p class='text-sm text-slate-500'>Cardápio em breve.</p>";
           var sides = document.getElementById("orderSides");
           sides.innerHTML = payload.sides.map(function(s){ return '<button type="button" data-v="'+escapeHtml(s)+'" onclick="orderToggleSide(this, this.dataset.v)" class="order-side text-left p-2 rounded-xl border border-slate-300 text-sm font-semibold">'+escapeHtml(s)+'</button>'; }).join("");
           if(payload.dishes && payload.dishes.length){ orderSelDish = payload.dishes[0]; }
           return true;
+        }
+        function orderTeamChanged(){
+          var teams = (orderPayload.teams && orderPayload.teams.length) ? orderPayload.teams : [{ name: "Equipe", members: orderPayload.employees || [] }];
+          var teamName = document.getElementById("orderTeamSelect").value;
+          var tm = teams.find(function(x){ return x.name === teamName; }) || teams[0];
+          var sel = document.getElementById("orderNameSelect");
+          sel.innerHTML = '<option value="">Selecione seu nome...</option>' + (tm.members||[]).map(function(n){ return '<option value="'+escapeHtml(n)+'">'+escapeHtml(n)+'</option>'; }).join("");
         }
         function orderPickDish(btn, dish){
           orderSelDish = dish;
@@ -1762,6 +1864,10 @@
           <p id="orderPageTitle" class="text-sm text-slate-500">Escolha seu nome e o que você quer comer.</p>
         </div>
         <img id="orderMenuPhoto" class="w-full rounded-xl hidden" alt="Cardápio do dia">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Sua equipe</label>
+          <select id="orderTeamSelect" onchange="orderTeamChanged()" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold"></select>
+        </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Seu nome</label>
           <select id="orderNameSelect" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold"></select>
