@@ -1,4 +1,3 @@
-<!-- Sistema desenvolvido por Claudinho Macello -->
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -35,233 +34,6 @@
     </style>
 </head>
 <body class="text-slate-800 antialiased pb-16">
-<!-- TRAVA DE LOGIN — Central de Uso MK (Supabase) -->
-<style>
-#mk-gate{position:fixed;inset:0;z-index:2147483647;background:#0b1220;color:#e8ecf4;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
-#mk-gate *{box-sizing:border-box}
-#mk-gate .mk-box{width:100%;max-width:360px;background:#111a2e;border:1px solid #d4af37;border-radius:16px;padding:24px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.6)}
-#mk-gate h1{font-size:20px;margin:0 0 6px;color:#f5d76e}
-#mk-gate p{font-size:14px;color:#aab4c8;margin:0 0 14px;line-height:1.5}
-#mk-gate input{width:100%;padding:12px;border-radius:10px;border:1px solid #33415e;background:#0a0f1e;color:#fff;font-size:16px;margin-bottom:10px}
-#mk-gate button{width:100%;padding:12px;border-radius:10px;border:none;background:#d4af37;color:#111;font-weight:bold;font-size:16px;cursor:pointer}
-#mk-gate button:disabled{opacity:.5;cursor:not-allowed}
-#mk-gate .mk-link{background:none;border:none;color:#7fb3ff;font-size:13px;cursor:pointer;margin-top:12px;padding:6px;width:auto}
-#mk-gate .mk-err{color:#ff8a8a;font-size:13px;min-height:18px;margin:4px 0 8px}
-#mk-gate .mk-ok{color:#7be495;font-size:13px;min-height:18px;margin:4px 0 8px}
-#mk-gate .mk-logo{font-size:40px;margin-bottom:8px}
-#mk-gate .mk-spin{width:34px;height:34px;border:3px solid #33415e;border-top-color:#d4af37;border-radius:50%;margin:14px auto;animation:mkspin 1s linear infinite}
-@keyframes mkspin{to{transform:rotate(360deg)}}
-</style>
-<div id="mk-gate" role="dialog" aria-label="Acesso restrito">
-  <div class="mk-box" id="mk-gate-check">
-    <div class="mk-logo">🔒</div>
-    <h1>Verificando acesso...</h1>
-    <div class="mk-spin"></div>
-    <p>Um momento, conferindo com a Central.</p>
-  </div>
-  <div class="mk-box" id="mk-gate-locked" style="display:none">
-    <div class="mk-logo">⛔</div>
-    <h1>Sistema travado</h1>
-    <p>Este sistema foi travado pelo administrador. Fale com o Claudinho para liberar o acesso.</p>
-  </div>
-  <div class="mk-box" id="mk-gate-login" style="display:none">
-    <div class="mk-logo">🔐</div>
-    <h1>Entrar no sistema</h1>
-    <p>Digite seu login e sua senha para continuar.</p>
-    <input id="mk-gate-user" type="text" placeholder="Login" autocomplete="username" autocapitalize="off">
-    <input id="mk-gate-pass" type="password" placeholder="Senha" autocomplete="current-password">
-    <div class="mk-err" id="mk-gate-err"></div>
-    <button id="mk-gate-btn" type="button">Entrar</button>
-    <button class="mk-link" id="mk-gate-forgot-link" type="button">Esqueci a senha</button>
-  </div>
-  <div class="mk-box" id="mk-gate-forgot" style="display:none">
-    <div class="mk-logo">🔑</div>
-    <h1>Esqueci a senha</h1>
-    <p>Digite seu login e uma nova senha. O administrador precisa aprovar na Central.</p>
-    <input id="mk-gate-fuser" type="text" placeholder="Login" autocomplete="username" autocapitalize="off">
-    <input id="mk-gate-fpass" type="password" placeholder="Nova senha" autocomplete="new-password">
-    <div class="mk-err" id="mk-gate-ferr"></div>
-    <div class="mk-ok" id="mk-gate-fok"></div>
-    <button id="mk-gate-fbtn" type="button">Pedir nova senha</button>
-    <button class="mk-link" id="mk-gate-back-link" type="button">Voltar para o login</button>
-  </div>
-</div>
-<script>
-(function(){
-"use strict";
-var APP = "refeicoes";
-var SB_URL = "https://pxgseazqbdsiqinrosio.supabase.co";
-var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4Z3NlYXpxYmRzaXFpbnJvc2lvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MTMwNzksImV4cCI6MjExMjQ4OTA3OX0.D00byY4-gl_cq_DErYjOj2E335kQTkjDSz4e8VXgTPo";
-var SES_KEY = "mk-sessao-" + APP;
-var TRAVA_KEY = "mk-trava-" + APP;
-var LOGINS_KEY = "mk-logins-" + APP;
-var BLOQ_KEY = "mk-bloq-" + APP;
-var SES_HORAS = 12;
-var MAX_TENT = 5;
-var BLOQ_MIN = 15;
-function $(id){ return document.getElementById(id); }
-function lsGet(k){ try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch(e){ return null; } }
-function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
-function lsDel(k){ try { localStorage.removeItem(k); } catch(e){} }
-function show(id){ ["mk-gate-check","mk-gate-locked","mk-gate-login","mk-gate-forgot"].forEach(function(x){ var el = $(x); if(el) el.style.display = (x === id) ? "" : "none"; }); }
-function liberar(){ var g = $("mk-gate"); if(g) g.style.display = "none"; }
-function headers(){ return { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" }; }
-function fetchTimeout(url, opts, ms){
-  var c = (typeof AbortController !== "undefined") ? new AbortController() : null;
-  var t = null;
-  if(c){ t = setTimeout(function(){ try { c.abort(); } catch(e){} }, ms || 5000); }
-  var o = opts || {};
-  if(c) o.signal = c.signal;
-  return fetch(url, o).then(function(r){ if(t) clearTimeout(t); return r; }, function(e){ if(t) clearTimeout(t); throw e; });
-}
-function sha256hex(str){
-  if(window.crypto && crypto.subtle && crypto.subtle.digest){
-    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(str)).then(function(buf){
-      return Array.from(new Uint8Array(buf)).map(function(b){ return ("0" + b.toString(16)).slice(-2); }).join("");
-    });
-  }
-  return Promise.reject(new Error("SHA-256 indisponivel"));
-}
-function temSistema(sistemas, codigo){
-  if(!sistemas) return false;
-  return String(sistemas).split(",").map(function(s){ return s.trim(); }).indexOf(codigo) !== -1;
-}
-function sessaoValida(){
-  var s = lsGet(SES_KEY);
-  return !!(s && s.nome && s.exp && Date.now() < s.exp);
-}
-function bloqueioAtivo(){
-  var b = lsGet(BLOQ_KEY);
-  if(b && b.ate && Date.now() < b.ate){ return Math.ceil((b.ate - Date.now()) / 60000); }
-  if(b && b.ate && Date.now() >= b.ate){ lsDel(BLOQ_KEY); }
-  return 0;
-}
-function registrarFalha(){
-  var b = lsGet(BLOQ_KEY) || { n: 0, ate: 0 };
-  b.n = (b.n || 0) + 1;
-  if(b.n >= MAX_TENT){ b.ate = Date.now() + BLOQ_MIN * 60000; b.n = 0; }
-  lsSet(BLOQ_KEY, b);
-  return bloqueioAtivo();
-}
-function validarLogin(registro, senhaHash){
-  if(!registro) return false;
-  if(registro.ativo !== true) return false;
-  if(!temSistema(registro.sistemas, APP)) return false;
-  return String(registro.senha_hash || "") === String(senhaHash || "");
-}
-function entrar(){
-  var mins = bloqueioAtivo();
-  var errEl = $("mk-gate-err");
-  if(mins > 0){ errEl.textContent = "Muitas tentativas erradas. Tente novamente em " + mins + " min."; return; }
-  var login = ($("mk-gate-user").value || "").trim().toLowerCase();
-  var senha = $("mk-gate-pass").value || "";
-  if(!login || !senha){ errEl.textContent = "Digite o login e a senha."; return; }
-  var btn = $("mk-gate-btn");
-  btn.disabled = true; btn.textContent = "Entrando...";
-  errEl.textContent = "";
-  sha256hex(login + "|" + senha).then(function(hash){
-    return fetchTimeout(SB_URL + "/rest/v1/logins?login=eq." + encodeURIComponent(login) + "&select=senha_hash,sistemas,ativo,nome", { headers: headers() }, 5000)
-      .then(function(r){ if(!r.ok) throw new Error("http " + r.status); return r.json(); })
-      .then(function(rows){
-        var reg = (rows && rows[0]) || null;
-        if(validarLogin(reg, hash)){ return { ok: true, nome: reg.nome }; }
-        return { ok: false };
-      })
-      .catch(function(){
-        var cache = lsGet(LOGINS_KEY) || [];
-        var reg2 = null;
-        for(var i = 0; i < cache.length; i++){ if(cache[i].login === login){ reg2 = cache[i]; break; } }
-        if(reg2 && validarLogin(reg2, hash)){ return { ok: true, nome: reg2.nome, offline: true }; }
-        if(!reg2){ throw new Error("sem-conexao"); }
-        return { ok: false };
-      });
-  }).then(function(res){
-    btn.disabled = false; btn.textContent = "Entrar";
-    if(res && res.ok){
-      lsSet(SES_KEY, { nome: res.nome, exp: Date.now() + SES_HORAS * 3600 * 1000 });
-      liberar();
-    } else {
-      var m = registrarFalha();
-      if(m > 0){ errEl.textContent = "Login ou senha errados. Aparelho bloqueado por " + BLOQ_MIN + " minutos."; }
-      else { errEl.textContent = "Login ou senha errados."; }
-    }
-  }).catch(function(e){
-    btn.disabled = false; btn.textContent = "Entrar";
-    if(e && e.message === "sem-conexao"){ errEl.textContent = "Sem internet. Verifique a conexao e tente novamente."; }
-    else { errEl.textContent = "Nao consegui verificar. Tente novamente."; }
-  });
-}
-function pedirReset(){
-  var login = ($("mk-gate-fuser").value || "").trim().toLowerCase();
-  var nova = $("mk-gate-fpass").value || "";
-  var errEl = $("mk-gate-ferr"), okEl = $("mk-gate-fok");
-  errEl.textContent = ""; okEl.textContent = "";
-  if(!login || !nova){ errEl.textContent = "Digite o login e a nova senha."; return; }
-  if(nova.length < 4){ errEl.textContent = "A nova senha precisa ter ao menos 4 caracteres."; return; }
-  var btn = $("mk-gate-fbtn");
-  btn.disabled = true; btn.textContent = "Enviando...";
-  fetchTimeout(SB_URL + "/rest/v1/logins?login=eq." + encodeURIComponent(login) + "&select=login", { headers: headers() }, 5000)
-    .then(function(r){ if(!r.ok) throw new Error("http " + r.status); return r.json(); })
-    .then(function(rows){
-      if(!rows || !rows.length){ throw new Error("login-nao-encontrado"); }
-      return sha256hex(login + "|" + nova);
-    })
-    .then(function(hash){
-      return fetchTimeout(SB_URL + "/rest/v1/reset_solicitacoes", { method: "POST", headers: headers(), body: JSON.stringify({ login: login, nova_senha_hash: hash, status: "pendente" }) }, 5000);
-    })
-    .then(function(r){ if(!r.ok) throw new Error("http " + r.status); return r; })
-    .then(function(){
-      btn.disabled = false; btn.textContent = "Pedir nova senha";
-      okEl.textContent = "Pedido enviado. O administrador precisa aprovar na Central.";
-    })
-    .catch(function(e){
-      btn.disabled = false; btn.textContent = "Pedir nova senha";
-      if(e && e.message === "login-nao-encontrado"){ errEl.textContent = "Login nao encontrado."; }
-      else { errEl.textContent = "Sem internet ou erro ao enviar. Tente novamente."; }
-    });
-}
-function main(){
-  $("mk-gate-btn").addEventListener("click", entrar);
-  $("mk-gate-user").addEventListener("keydown", function(e){ if(e.key === "Enter"){ $("mk-gate-pass").focus(); } });
-  $("mk-gate-pass").addEventListener("keydown", function(e){ if(e.key === "Enter"){ entrar(); } });
-  $("mk-gate-forgot-link").addEventListener("click", function(){ show("mk-gate-forgot"); });
-  $("mk-gate-back-link").addEventListener("click", function(){ show("mk-gate-login"); });
-  $("mk-gate-fbtn").addEventListener("click", pedirReset);
-  show("mk-gate-check");
-  fetchTimeout(SB_URL + "/rest/v1/sistemas?codigo=eq." + encodeURIComponent(APP) + "&select=travado", { headers: headers() }, 5000)
-    .then(function(r){ if(!r.ok) throw new Error("http " + r.status); return r.json(); })
-    .then(function(rows){ return !!(rows && rows[0] && rows[0].travado === true); })
-    .catch(function(){ return null; })
-    .then(function(travado){
-      var cache = lsGet(TRAVA_KEY) || {};
-      if(travado === null){ travado = cache.travado === true; }
-      if(travado === true){
-        lsSet(TRAVA_KEY, { travado: true, temLogin: cache.temLogin === true, ts: Date.now() });
-        show("mk-gate-locked");
-        return;
-      }
-      if(sessaoValida()){ liberar(); return; }
-      return fetchTimeout(SB_URL + "/rest/v1/logins?ativo=eq.true&select=login,senha_hash,sistemas,ativo,nome", { headers: headers() }, 5000)
-        .then(function(r){ if(!r.ok) throw new Error("http " + r.status); return r.json(); })
-        .then(function(rows){
-          var lista = (rows || []).filter(function(x){ return temSistema(x.sistemas, APP); });
-          var temLogin = lista.length > 0;
-          lsSet(TRAVA_KEY, { travado: false, temLogin: temLogin, ts: Date.now() });
-          if(temLogin){ lsSet(LOGINS_KEY, lista); show("mk-gate-login"); }
-          else { lsDel(LOGINS_KEY); liberar(); }
-        })
-        .catch(function(){
-          var c2 = lsGet(TRAVA_KEY) || {};
-          if(c2.temLogin === true){ show("mk-gate-login"); }
-          else { liberar(); }
-        });
-    })
-    .catch(function(){ liberar(); });
-}
-try { main(); } catch(e){ try { liberar(); } catch(e2){} }
-})();
-</script>
-
     <div id="driveBar" class="bg-slate-900 text-white text-xs px-4 py-2 flex flex-wrap items-center gap-2 justify-between">
       <span id="driveStatus">Google Drive: não conectado — os pedidos ficam salvos neste aparelho.</span>
       <span class="flex gap-2">
@@ -983,6 +755,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
         }
+        // Normaliza nome para comparar pedidos (ignora maiúscula/minúscula e acento).
+        function normName(s){
+          try { return String(s || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+          catch(e){ return String(s || "").trim().toLowerCase(); }
+        }
 
         function escapeJsString(str) {
             return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -1306,7 +1083,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 showToast(`Pedido de ${name} atualizado!`, '✅');
             } else {
                 // Evita duplicar se já existir com o mesmo nome
-                const existingIdx = list.findIndex(o => o.name.trim().toLowerCase() === name.toLowerCase());
+                const existingIdx = list.findIndex(o => normName(o.name) === normName(name));
                 if (existingIdx !== -1) {
                     orderObj.id = list[existingIdx].id;
                     list[existingIdx] = orderObj;
@@ -1832,6 +1609,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           appState.history.forEach(function(h){ if(h.id) seen[h.id]=true; });
           (appState.orders[meal] || []).forEach(function(o){
             if(o.id && seen[o.id]) return;
+            // Não arquivar duas vezes o mesmo nome na mesma refeição/data
+            // (o pedido duplicado não infla o relatório).
+            var dupH = appState.history.some(function(h){ return h.meal === meal && h.date === appState.date && normName(h.name) === normName(o.name); });
+            if(dupH) return;
             appState.history.push({ id: o.id, name: o.name, dish: o.dish, sides: o.sides||[], size: o.size||"", obs: o.obs||"", meal: meal, date: appState.date, team: teamOf(o.name), createdAt: o.createdAt || new Date().toISOString() });
             if(o.id) seen[o.id]=true;
           });
@@ -2040,6 +1821,12 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                     if(clearedTime && o.createdAt && new Date(o.createdAt).getTime() < clearedTime) return;
                     seen[o.id]=true; merged.push(o);
                   });
+                  // Regra: um pedido por pessoa por refeição — se o mesmo nome
+                  // chegou duas vezes com ids diferentes (ex.: pelo link e
+                  // digitado aqui), fica só o primeiro (o mais antigo).
+                  merged.sort(function(a,b){ return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime(); });
+                  var seenName = {};
+                  merged = merged.filter(function(o){ var k = normName(o.name); if(seenName[k]) return false; seenName[k] = true; return true; });
                   if(!incoming.orders) incoming.orders = {};
                   incoming.orders[meal] = merged;
                 });
@@ -2192,27 +1979,90 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           if(orderSelSides.has(side)){ orderSelSides.delete(side); btn.classList.remove("bg-orange-500","text-white"); }
           else { orderSelSides.add(side); btn.classList.add("bg-orange-500","text-white"); }
         }
+        // --- Proteção contra pedido duplicado na página do link ---
+        // Regra: um pedido por pessoa, por refeição e por dia. Se a pessoa já
+        // pediu, o novo pedido NÃO entra — a página avisa e mostra o pedido
+        // que já existe. Sem isso, um duplo toque (ou reabrir o link) criava
+        // outro pedido com outro id e o nome aparecia duas vezes no sistema.
+        var orderSubmitting = false;
+        var orderAttemptId = null; // um único id por tentativa; o retry reutiliza
+        function orderSentKey(meal, date){ return "refeicoes_pedido_enviado:" + meal + ":" + (date || ""); }
+        function alreadySentHere(name, meal, date){
+          try {
+            var raw = sessionStorage.getItem(orderSentKey(meal, date));
+            if(!raw) return null;
+            var rec = JSON.parse(raw);
+            if(rec && normName(rec.name) === normName(name)) return rec;
+          } catch(e){}
+          return null;
+        }
+        function markSentHere(order){
+          try { sessionStorage.setItem(orderSentKey(order.meal, order.date), JSON.stringify({ id: order.id, name: order.name, dish: order.dish, sides: order.sides || [], size: order.size || "" })); } catch(e){}
+        }
+        function showAlreadyOrdered(existing){
+          var doneMsg = document.getElementById("orderDoneMsg");
+          var txt = "Você já fez seu pedido" + (existing && existing.dish ? " (" + existing.dish + ")" : "") + ". Se precisar mudar, fale com quem organiza as marmitas.";
+          doneMsg.textContent = txt;
+          doneMsg.classList.remove("hidden");
+        }
+        function fetchServerMealOrders(meal){
+          if(!ORDER_ENDPOINT) return Promise.resolve(null);
+          return fetch(ORDER_ENDPOINT + "?t=" + Date.now())
+            .then(function(r){ return r.json(); })
+            .then(function(d){
+              if(d && d.payload && d.payload.state && d.payload.state.orders) return d.payload.state.orders[meal] || [];
+              return [];
+            })
+            .catch(function(){ return null; }); // sem internet: o servidor barra na hora de gravar
+        }
         function submitPublicOrder(){
+          if(orderSubmitting) return; // trava contra duplo clique/toque
           var name = document.getElementById("orderNameSelect").value;
           if(!name){ alert("Escolha seu nome na lista."); return; }
           if(!orderSelDish){ alert("Escolha o prato principal."); return; }
-          var order = { id: "ord-pub-" + Date.now(), createdAt: new Date().toISOString(), name: name, dish: orderSelDish, sides: Array.from(orderSelSides), size: document.getElementById("orderSizeSelect").value, obs: document.getElementById("orderObsInput").value, meal: orderPayload.meal, date: orderPayload.date };
+          // Já enviou neste navegador (recarregou a página ou voltou)? Não envia de novo.
+          var sent = alreadySentHere(name, orderPayload.meal, orderPayload.date);
+          if(sent){ showAlreadyOrdered(sent); return; }
+          orderSubmitting = true;
+          var btn = document.getElementById("orderSubmitBtn");
+          if(btn){ btn.disabled = true; btn.textContent = "Enviando..."; }
+          function unlockBtn(){ orderSubmitting = false; if(btn){ btn.disabled = false; btn.textContent = "Enviar meu pedido"; } }
+          if(!orderAttemptId) orderAttemptId = "ord-pub-" + Date.now();
+          var order = { id: orderAttemptId, createdAt: new Date().toISOString(), name: name, dish: orderSelDish, sides: Array.from(orderSelSides), size: document.getElementById("orderSizeSelect").value, obs: document.getElementById("orderObsInput").value, meal: orderPayload.meal, date: orderPayload.date };
           var doneMsg = document.getElementById("orderDoneMsg");
           function confirmOrder(){
+            markSentHere(order);
             doneMsg.textContent = "Pedido registrado! Obrigado.";
             doneMsg.classList.remove("hidden");
+            unlockBtn();
           }
-          // 1) Tenta gravar direto no JSON do Drive pelo endpoint do sistema
-          if(ORDER_ENDPOINT){
-            fetch(ORDER_ENDPOINT, { method: "POST", mode: "no-cors", headers: {"Content-Type":"text/plain"}, body: JSON.stringify({ action: "addOrder", order: order }) })
-              .then(function(){ confirmOrder(); })
-              .catch(function(){ queuePublicOrder(order); confirmOrder(); });
-            return;
-          }
-          // 2) Sem endpoint configurado: grava na fila local e tenta o Drive deste aparelho
-          queuePublicOrder(order);
-          if(driveToken){ driveDownload().then(function(){ try{ var raw=localStorage.getItem(STORAGE_KEY); if(raw){ var st=JSON.parse(raw); if(st.orders && st.orders[order.meal]){ st.orders[order.meal].push(order); localStorage.setItem(STORAGE_KEY, JSON.stringify(st)); } } }catch(e){} return driveUpload(); }); }
-          confirmOrder();
+          // 1) Buscar o estado atual e bloquear se a pessoa já pediu
+          fetchServerMealOrders(orderPayload.meal).then(function(list){
+            if(list){
+              var found = null;
+              list.forEach(function(o){ if(!found && o && normName(o.name) === normName(name)) found = o; });
+              if(found){ showAlreadyOrdered(found); unlockBtn(); return; }
+            }
+            // 2) Enviar (o servidor barra de novo se já existir — o retry
+            // reutiliza o mesmo id, então nunca vira um segundo pedido)
+            if(ORDER_ENDPOINT){
+              fetch(ORDER_ENDPOINT, { method: "POST", mode: "no-cors", headers: {"Content-Type":"text/plain"}, body: JSON.stringify({ action: "addOrder", order: order }) })
+                .then(function(){ confirmOrder(); })
+                .catch(function(){
+                  // Sem internet: guarda na fila deste aparelho e NÃO marca
+                  // como enviado — a pessoa pode tentar de novo com o mesmo id.
+                  queuePublicOrder(order);
+                  doneMsg.textContent = "Não consegui enviar agora — confira a internet e toque de novo em Enviar.";
+                  doneMsg.classList.remove("hidden");
+                  unlockBtn();
+                });
+              return;
+            }
+            // 3) Sem endpoint configurado: grava na fila local e tenta o Drive deste aparelho
+            queuePublicOrder(order);
+            if(driveToken){ driveDownload().then(function(){ try{ var raw=localStorage.getItem(STORAGE_KEY); if(raw){ var st=JSON.parse(raw); if(st.orders && st.orders[order.meal]){ st.orders[order.meal].push(order); localStorage.setItem(STORAGE_KEY, JSON.stringify(st)); } } }catch(e){} return driveUpload(); }); }
+            confirmOrder();
+          });
         }
         function queuePublicOrder(order){
           try {
@@ -2273,63 +2123,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           <label class="block text-xs font-bold text-slate-700 mb-1">Observação (opcional)</label>
           <input id="orderObsInput" type="text" placeholder="Ex.: sem cebola" class="w-full p-3 rounded-xl border border-slate-300 text-sm">
         </div>
-        <button onclick="submitPublicOrder()" class="w-full py-3 rounded-xl bg-orange-500 text-white font-extrabold shadow">Enviar meu pedido</button>
+        <button id="orderSubmitBtn" onclick="submitPublicOrder()" class="w-full py-3 rounded-xl bg-orange-500 text-white font-extrabold shadow">Enviar meu pedido</button>
         <p id="orderDoneMsg" class="hidden text-center text-sm font-bold text-green-700">Pedido enviado! Obrigado.</p>
         <p class="text-center text-xs text-slate-400">Você só vê o cardápio e a lista de nomes — sem acesso ao resto do sistema.</p>
       </div>
     </div>
 
-<!-- Desenvolvido por Claudinho Macello | Crédito do desenvolvedor registrado no código -->
-<footer id="mk-dev-credit" style="text-align:center;padding:14px 10px 22px;font-size:12px;opacity:.75">Desenvolvido por <b>Claudinho Macello</b></footer>
-<script>
-(function(){
-  var NAME = "Claudinho Macello";
-  function ensureCredit(){
-    var el = document.getElementById("mk-dev-credit");
-    if(!el || el.textContent.indexOf(NAME) === -1){
-      if(el) el.remove();
-      var f = document.createElement("footer");
-      f.id = "mk-dev-credit";
-      f.style.cssText = "text-align:center;padding:14px 10px 22px;font-size:12px;opacity:.75";
-      f.innerHTML = "Desenvolvido por <b>" + NAME + "</b>";
-      document.body.appendChild(f);
-    }
-  }
-  if(document.body){ ensureCredit(); }
-  else { document.addEventListener("DOMContentLoaded", ensureCredit); }
-  if(window.MutationObserver && document.body){
-    new MutationObserver(function(){ ensureCredit(); }).observe(document.body, {childList:true, subtree:true, characterData:true});
-  }
-  setInterval(ensureCredit, 5000);
-})();
-</script>
-<script>
-/* Rastreador de uso — Central de Uso MK (Supabase) */
-(function(){
-  var SB_URL = "https://pxgseazqbdsiqinrosio.supabase.co";
-  var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4Z3NlYXpxYmRzaXFpbnJvc2lvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MTMwNzksImV4cCI6MjExMjQ4OTA3OX0.D00byY4-gl_cq_DErYjOj2E335kQTkjDSz4e8VXgTPo";
-  var APP = "refeicoes";
-  var device = null;
-  try {
-    device = localStorage.getItem("mk-device-id");
-    if(!device){ device = "d" + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem("mk-device-id", device); }
-  } catch(e){ device = "anon"; }
-  function log(event){
-    try {
-      var body = { app: APP, event: event, device: device };
-      try { var s = JSON.parse(localStorage.getItem("mk-sessao-" + APP) || "null"); if(s && s.nome && s.exp && Date.now() < s.exp){ body.usuario = s.nome; } } catch(e){}
-      var hdrs = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json", "Prefer": "return=minimal" };
-      fetch(SB_URL + "/rest/v1/uso_mk", { method: "POST", headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json", "Prefer": "return=minimal" }, body: JSON.stringify(body) }).then(function(r){
-        if(!r.ok && body.usuario){
-          fetch(SB_URL + "/rest/v1/uso_mk", { method: "POST", headers: hdrs, body: JSON.stringify({ app: APP, event: event, device: device }) }).catch(function(){});
-        }
-      }).catch(function(){});
-    } catch(e){}
-  }
-  window.__mkLogUso = log;
-  if(document.readyState === "complete"){ log("abriu"); }
-  else { window.addEventListener("load", function(){ log("abriu"); }); }
-})();
-</script>
 </body>
 </html>
