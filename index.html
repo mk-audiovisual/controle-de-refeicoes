@@ -696,6 +696,15 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
       </span>
     </div>
 
+    <!-- Sincronização com o banco de dados (Supabase): roda em paralelo
+         com o Google Drive, que continua como reserva até testar. -->
+    <div id="refSbBar" class="max-w-7xl mx-auto px-4 pb-4 text-center">
+      <span id="refSbStatus" class="text-[11px] text-slate-400"></span>
+      <span class="inline-flex gap-3 ml-1">
+        <button id="btnRefSbSyncNow" type="button" class="text-[11px] font-bold text-slate-400 hover:text-slate-600 underline cursor-pointer">Sincronizar agora</button>
+      </span>
+    </div>
+
     <!-- MODAL 1: Gerenciar Lista Fixa de Funcionários -->
     <div id="employeesModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 space-y-4">
@@ -1303,6 +1312,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                         if (Array.isArray(parsed.houses)) appState.houses = parsed.houses;
                         if (parsed.peopleMeta && typeof parsed.peopleMeta === 'object') appState.peopleMeta = parsed.peopleMeta;
                         if (parsed.prevTotals && typeof parsed.prevTotals === 'object') appState.prevTotals = parsed.prevTotals;
+                        if (parsed.sbDeleted && typeof parsed.sbDeleted === 'object') appState.sbDeleted = parsed.sbDeleted;
                         if (Array.isArray(parsed.teams) && parsed.teams.length > 0) {
                             appState.teams = parsed.teams;
                         } else if (Array.isArray(parsed.employees) && parsed.employees.length > 0) {
@@ -1848,6 +1858,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             if (document.getElementById('editingOrderId').value === orderId) {
                 resetOrderForm(false);
             }
+            if (typeof window.__refSbRegistrar === "function") { try { window.__refSbRegistrar("orders", orderId); } catch (e) {} }
             saveState();
             renderAll();
             showToast('Pedido removido.', '🗑️');
@@ -2292,6 +2303,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         }
 
         function saveEmployeesList() {
+            var _oldTeamNames = (appState.teams || []).map(function(tm){ return tm.name; });
             collectTeamsFromEditor();
             // Remove equipes vazias (exceto "Sem equipe" se for a única)
             appState.teams = appState.teams.filter(function(tm){ return (tm.members||[]).length > 0 || appState.teams.length === 1; });
@@ -2301,6 +2313,9 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 showToast('Adicione pelo menos um funcionário!', '⚠️');
                 return;
             }
+            /* Equipes que sumiram no editor: lápide antes de salvar, para o
+               DELETE propagar mesmo que a lista fique com uma só equipe. */
+            if (typeof window.__refSbRegistrar === "function") { var _nowTeams = {}; appState.teams.forEach(function(tm){ _nowTeams[tm.name] = true; }); _oldTeamNames.forEach(function(n){ if (!_nowTeams[n]) { try { window.__refSbRegistrar("teams", n); } catch (e) {} } }); }
             saveState();
             closeEmployeesModal();
             renderAll();
@@ -2490,9 +2505,13 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         function saveHouses(){
           if(!housesDraft) return;
           collectHousesFromEditor();
+          var _oldHouses = (appState.houses || []).slice();
           appState.houses = housesDraft.houses.slice();
           appState.peopleMeta = housesDraft.peopleMeta;
           housesDraft = null;
+          /* Casas que sumiram: lápide antes de salvar, para o DELETE propagar
+             mesmo que a lista de casas fique vazia. */
+          if (typeof window.__refSbRegistrar === "function") { var _nowHouses = {}; appState.houses.forEach(function(h){ _nowHouses[h] = true; }); _oldHouses.forEach(function(h){ if (!_nowHouses[h]) { try { window.__refSbRegistrar("houses", h); } catch (e) {} } }); }
           saveState();
           closeHousesModal();
           renderAll();
@@ -2616,9 +2635,14 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           });
         }
         function clearOrdersEverywhere(meal){
+          var _archivedIds = (appState.orders[meal] || []).map(function(o){ return o.id; }).filter(Boolean);
           archiveOrders(meal);
           appState.orders[meal] = [];
           appState.clearedAt = new Date().toISOString();
+          /* Lápides dos pedidos arquivados: sem elas, a proteção localVazio
+             (lista vazia + mapa com chaves) bloquearia o DELETE e o pedido
+             ressuscitaria no próximo pull. */
+          if (typeof window.__refSbRegistrar === "function") { _archivedIds.forEach(function(id){ try { window.__refSbRegistrar("orders", id); } catch (e) {} }); }
           saveState();
           // Envia a limpeza para o JSON do Drive na hora (não só no aparelho)
           if(typeof driveUpload === "function"){ setTimeout(function(){ driveUpload(); }, 500); }
@@ -3184,6 +3208,14 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             var raw = localStorage.getItem(STORAGE_KEY);
             if(raw){ var st = JSON.parse(raw); if(st.orders && st.orders[order.meal]){ st.orders[order.meal].push(order); localStorage.setItem(STORAGE_KEY, JSON.stringify(st)); } }
           } catch(e){}
+          /* Pedido do link também sobe para o banco de dados: recarrega o
+             estado (com o pedido novo) e salva — o saveState dispara a
+             sincronização. Só vale quando o aparelho já tem estado local;
+             sem ele, o pedido fica na fila do Drive como antes. */
+          try {
+            var _hadState = null; try { _hadState = localStorage.getItem(STORAGE_KEY); } catch(e){}
+            if (_hadState && typeof loadState === "function" && typeof saveState === "function") { loadState(); saveState(); }
+          } catch(e){}
         }
 
         window.addEventListener('DOMContentLoaded', () => {
@@ -3197,6 +3229,763 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             renderAll();
         });
     </script>
+<script>
+/* ==========================================================================
+   SINCRONIZAÇÃO COM O SUPABASE (banco de dados da Central)
+   --------------------------------------------------------------------------
+   Migração do Controle de Refeições para o Supabase (2026-12-10). Modelo:
+   o módulo de sincronização do Controle de Período de Experiência (v14/v17)
+   e da MK — fila de saída (outbox) em localStorage, mapa de sincronização
+   (meta) com hash por linha, flush (upsert/DELETE) + pull (mescla por
+   updated_at, última escrita vence).
+
+   PROTEÇÃO CONTRA APARELHO EM BRANCO (localVazio): se a lista local de uma
+   coleção estiver vazia mas o mapa de sincronização do aparelho tiver
+   chaves, o aplicativo NÃO enfileira deletes — descarta só o registro
+   antigo e deixa o próximo pull baixar do banco de novo. Foi um bug real no
+   Controle de Experiência (um aparelho em branco apagou o banco duas vezes);
+   aqui a proteção já nasce junto. Para pedidos, equipes e casas as lápides
+   (ref_deleted) cobrem o caso: o apagamento intencional propaga pela
+   lápide mesmo quando o DELETE da linha é bloqueado pela proteção.
+
+   REMOÇÃO REMOTA NO PULL (v17): se um item que este aparelho já tinha foi
+   apagado do banco por outro aparelho, ele sai daqui também — senão, ao
+   editar a cópia velha, o upsert o ressuscitaria no banco. Proteções: só
+   depois de um ciclo completo bem-sucedido; só itens no mapa e sem upsert
+   pendente na outbox; nunca com o limite de 1000 linhas cheio; nunca o
+   registro de lápides (só-crescente); a remoção é só local, sem enfileirar
+   DELETE e sem gerar lápide.
+
+   A sincronização NUNCA pode quebrar o aplicativo: todo este bloco roda
+   dentro de um try/catch, cada requisição tem timeout curto (8s) e falha
+   só adia a próxima tentativa. Sem internet, os dados continuam salvos
+   neste aparelho e são enviados quando a conexão voltar (as mudanças são
+   enfileiradas mesmo offline).
+
+   O Google Drive / Apps Script continua ligado como reserva (não foi
+   removido). A sincronização com o Supabase roda em paralelo e não depende
+   dele.
+
+   Ganchos: o aplicativo grava o estado local em saveState() — e toda
+   mudança de dados passa por lá. Este módulo embrulha saveState() e
+   loadState() para rodar onLocalChange() depois de cada gravação e de cada
+   carregamento. Pedidos feitos pelo link público entram pela
+   queuePublicOrder(), que recarrega e salva o estado, então também passam
+   por aqui. Na página pública do link, o ciclo só envia a fila (flush);
+   o pull não roda lá, para não mexer na página de pedido.
+   ========================================================================== */
+(function () {
+  try {
+    if (typeof appState === "undefined" || typeof saveState !== "function" ||
+        typeof loadState !== "function" || typeof renderAll !== "function" ||
+        typeof normName !== "function") return;
+
+    var SB_URL = "https://pxgseazqbdsiqinrosio.supabase.co";
+    /* mesma chave pública anon já usada pela trava de login e pelo
+       rastreador de uso deste aplicativo (chave pública por desenho) */
+    var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4Z3NlYXpxYmRzaXFpbnJvc2lvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MTMwNzksImV4cCI6MjExMjQ4OTA3OX0.D00byY4-gl_cq_DErYjOj2E335kQTkjDSz4e8VXgTPo";
+    var META_KEY = "refeicoes-sb-meta-v1";
+    var OUTBOX_KEY = "refeicoes-sb-outbox-v1";
+    var PULL_LIMIT = 1000;
+    var NET_TIMEOUT = 8000;
+    var syncState = { running: false, lastError: null };
+    var booted = false;      /* true depois do primeiro loadState */
+    var cicloCompletoOK = false;
+    /* Aparelho novo (sem estado local guardado): o que o aplicativo mostra
+       antes do primeiro pull são os PADRÕES do arquivo (24 nomes de
+       exemplo, cardápios de exemplo) — e nunca podem subir para o banco.
+       Por isso o onLocalChange fica travado até o primeiro pull completo
+       (firstPullDone) num aparelho sem estado guardado. Depois do pull, o
+       que estava só neste aparelho (ex.: pedido feito offline) é
+       enfileirado pelo onLocalChange que roda no fim do pull. */
+    var hadStoredState = false;
+    try { var _sk = (typeof STORAGE_KEY !== "undefined") ? STORAGE_KEY : "marmita_sistema_v4_data"; hadStoredState = !!localStorage.getItem(_sk); } catch (e) {}
+    var firstPullDone = false;
+
+    /* ---------------- utilidades ---------------- */
+    function el(id) { return document.getElementById(id); }
+    function nowIso() { try { return new Date().toISOString(); } catch (e) { return ""; } }
+    function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
+    function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+    function rowHash(o) {
+      var s = JSON.stringify(o);
+      var h = 0;
+      for (var i = 0; i < s.length; i++) { h = ((h << 5) - h + s.charCodeAt(i)) | 0; }
+      return (h >>> 0).toString(36);
+    }
+    function strVal(v) { return (v === undefined || v === null) ? "" : String(v); }
+    function arrVal(v) { return Array.isArray(v) ? v : []; }
+    function isPublicPage() {
+      try { return !!(new URLSearchParams(location.search).get("pedido")); } catch (e) { return false; }
+    }
+    function ensureDeleted() {
+      if (!appState.sbDeleted || typeof appState.sbDeleted !== "object") appState.sbDeleted = {};
+      ["orders", "teams", "houses", "people", "menus", "history"].forEach(function (c) {
+        if (!Array.isArray(appState.sbDeleted[c])) appState.sbDeleted[c] = [];
+      });
+    }
+    function isTombstoned(colecao, chave) {
+      ensureDeleted();
+      var arr = appState.sbDeleted[colecao] || [];
+      return arr.indexOf(String(chave)) >= 0;
+    }
+
+    /* ---------------- formato das linhas (aparelho <-> banco) ---------------- */
+    function orderToRow(o, u) {
+      return {
+        id: strVal(o.id), meal: strVal(o.meal || ""),
+        date: strVal(o.date || ""), name: o.name || "", dish: o.dish || "",
+        sides: arrVal(o.sides), size: o.size || "", obs: o.obs || "",
+        kind: o.kind || "marmita", no_beans: !!o.noBeans,
+        house: (Object.prototype.hasOwnProperty.call(o, "house") ? (o.house || "") : ""),
+        created_at: o.createdAt || null, updated_at: u
+      };
+    }
+    function orderFromRow(r) {
+      return {
+        id: strVal(r.id), meal: strVal(r.meal || ""),
+        date: strVal(r.date || ""), name: r.name || "", dish: r.dish || "",
+        sides: arrVal(r.sides), size: r.size || "", obs: r.obs || "",
+        kind: r.kind || "marmita", noBeans: !!r.no_beans,
+        house: (r.house === null || r.house === undefined) ? "" : String(r.house),
+        createdAt: r.created_at || ""
+      };
+    }
+    function historyToRow(h, u) {
+      var r = orderToRow(h, u);
+      r.team = h.team || "";
+      return r;
+    }
+    function historyFromRow(r) {
+      var o = orderFromRow(r);
+      o.team = r.team || "";
+      return o;
+    }
+    function teamToRow(t, u) {
+      return { nome: t.name || "", ordem: (typeof t.ordem === "number" ? t.ordem : 0), members: arrVal(t.members), updated_at: u };
+    }
+    function teamFromRow(r) {
+      return { name: r.nome || "", members: arrVal(r.members), ordem: (typeof r.ordem === "number" ? r.ordem : 0) };
+    }
+    function peopleToRow(p, u) {
+      return { chave: p.key || "", nome: p.nome || "", house: p.house || "", phone: p.phone || "", no_beans: !!p.noBeans, updated_at: u };
+    }
+    function peopleFromRow(r) {
+      return { key: r.chave || "", nome: r.nome || "", house: r.house || "", phone: r.phone || "", noBeans: !!r.no_beans };
+    }
+    function houseToRow(h, u) {
+      return { nome: h.name || "", ordem: (typeof h.ordem === "number" ? h.ordem : 0), updated_at: u };
+    }
+    function houseFromRow(r) {
+      return { name: r.nome || "", ordem: (typeof r.ordem === "number" ? r.ordem : 0) };
+    }
+    function menuToRow(m, u) {
+      return { refeicao: m.meal || "", dishes: arrVal(m.dishes), sides: arrVal(m.sides), standard_desc: m.standardDesc || "", cafe_desc: m.cafeDesc || "", photo: m.photo || "", updated_at: u };
+    }
+    function menuFromRow(r) {
+      return { meal: r.refeicao || "", dishes: arrVal(r.dishes), sides: arrVal(r.sides), standardDesc: r.standard_desc || "", cafeDesc: r.cafe_desc || "", photo: r.photo || "" };
+    }
+    function configToRow(c, u) {
+      return { chave: c.chave || "", valor: (c.valor === undefined ? null : c.valor), updated_at: u };
+    }
+    function configFromRow(r) {
+      return { chave: r.chave || "", valor: r.valor };
+    }
+    function deletedToRow(d, u) {
+      return { id: d.id || "", colecao: d.colecao || "", chave: d.chave || "", updated_at: u };
+    }
+    function deletedFromRow(r) {
+      return { id: r.id || "", colecao: r.colecao || "", chave: r.chave || "" };
+    }
+
+    /* ---------------- listas locais (o que o aplicativo tem) ---------------- */
+    function ordersList() {
+      var out = [];
+      ["cafe", "almoco", "janta"].forEach(function (meal) {
+        (appState.orders[meal] || []).forEach(function (o) {
+          if (!o || !o.id) return;
+          var c = {};
+          for (var k in o) c[k] = o[k];
+          c.meal = meal;
+          out.push(c);
+        });
+      });
+      return out;
+    }
+    function teamsList() {
+      return (appState.teams || []).map(function (t, i) {
+        return { name: t.name || "", members: arrVal(t.members), ordem: i };
+      });
+    }
+    function peopleList() {
+      var out = [];
+      var pm = appState.peopleMeta || {};
+      Object.keys(pm).forEach(function (k) {
+        var m = pm[k] || {};
+        var nome = k;
+        try { if (typeof canonicalPersonName === "function") { nome = canonicalPersonName(k) || k; } } catch (e) {}
+        out.push({ key: k, nome: nome, house: m.house || "", phone: m.phone || "", noBeans: !!m.noBeans });
+      });
+      return out;
+    }
+    function housesList() {
+      return (appState.houses || []).map(function (h, i) { return { name: h, ordem: i }; });
+    }
+    function menusList() {
+      var out = [];
+      ["cafe", "almoco", "janta"].forEach(function (meal) {
+        var m = (appState.menus && appState.menus[meal]) || {};
+        out.push({
+          meal: meal, dishes: arrVal(m.dishes), sides: arrVal(m.sides),
+          standardDesc: m.standardDesc || "", cafeDesc: m.cafeDesc || "",
+          photo: (appState.menuPhotos && appState.menuPhotos[meal]) || ""
+        });
+      });
+      return out;
+    }
+    function configList() {
+      return [
+        { chave: "date", valor: appState.date || "" },
+        { chave: "activeMeal", valor: appState.activeMeal || "almoco" },
+        { chave: "reportMode", valor: appState.reportMode || "full" },
+        { chave: "clearedAt", valor: appState.clearedAt || "" },
+        { chave: "prevTotals", valor: appState.prevTotals || { cafe: 0, almoco: 0, janta: 0 } }
+      ];
+    }
+    function deletedList() {
+      ensureDeleted();
+      var out = [];
+      Object.keys(appState.sbDeleted).forEach(function (colecao) {
+        (appState.sbDeleted[colecao] || []).forEach(function (chave) {
+          out.push({ id: colecao + ":" + String(chave), colecao: colecao, chave: String(chave) });
+        });
+      });
+      return out;
+    }
+
+    /* ---------------- tabelas (a ordem do pull importa: ref_deleted por último,
+       para as lápides removerem os registros depois de aplicados) ---------------- */
+    var TABLES = [
+      { key: "orders", table: "ref_orders", keyCol: "id", keyField: "id",
+        list: ordersList, toRow: orderToRow, fromRow: orderFromRow },
+      { key: "history", table: "ref_history", keyCol: "id", keyField: "id",
+        list: function () { return appState.history || []; },
+        toRow: historyToRow, fromRow: historyFromRow },
+      { key: "teams", table: "ref_teams", keyCol: "nome", keyField: "name",
+        list: teamsList, toRow: teamToRow, fromRow: teamFromRow },
+      { key: "people", table: "ref_people", keyCol: "chave", keyField: "key",
+        list: peopleList, toRow: peopleToRow, fromRow: peopleFromRow },
+      { key: "houses", table: "ref_houses", keyCol: "nome", keyField: "name",
+        list: housesList, toRow: houseToRow, fromRow: houseFromRow },
+      { key: "menus", table: "ref_menus", keyCol: "refeicao", keyField: "meal",
+        list: menusList, toRow: menuToRow, fromRow: menuFromRow },
+      { key: "config", table: "ref_config", keyCol: "chave", keyField: "chave",
+        list: configList, toRow: configToRow, fromRow: configFromRow },
+      { key: "deleted", table: "ref_deleted", keyCol: "id", keyField: "id",
+        list: deletedList, toRow: deletedToRow, fromRow: deletedFromRow }
+    ];
+
+    /* ---------------- mapa + fila de saída ---------------- */
+    function loadMeta() { var m = lsGet(META_KEY); return (m && m.map) ? m : { map: {}, lastOk: null, lastPull: null }; }
+    function saveMeta(m) { lsSet(META_KEY, m); }
+    function loadOutbox() { var o = lsGet(OUTBOX_KEY); return Array.isArray(o) ? o : []; }
+    function saveOutbox(o) { lsSet(OUTBOX_KEY, o); }
+    function enqueueOutbox(table, k, op) {
+      var o = loadOutbox();
+      o.push({ t: table, k: k, op: op });
+      saveOutbox(o);
+    }
+    function keyOf(def, row) {
+      if (def.keyFn) return def.keyFn(row);
+      var v = row[def.keyField];
+      return (v === undefined || v === null) ? "" : String(v);
+    }
+
+    /* ---------------- indicador de estado ---------------- */
+    function setStatus() {
+      var s = el("refSbStatus");
+      if (!s) return;
+      if (syncState.running) { s.textContent = "Sincronizando com o banco de dados…"; return; }
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        s.textContent = "Sem internet — os dados estão salvos neste aparelho e serão enviados quando a conexão voltar.";
+        return;
+      }
+      var m = loadMeta();
+      if (m.lastOk) {
+        var d = new Date(m.lastOk);
+        var hh = ("0" + d.getHours()).slice(-2), mm = ("0" + d.getMinutes()).slice(-2);
+        s.textContent = "Sincronizado com o banco de dados às " + hh + ":" + mm + ".";
+        return;
+      }
+      if (syncState.lastError) {
+        s.textContent = "Não foi possível sincronizar agora — tentando de novo em breve. Os dados estão salvos neste aparelho.";
+        return;
+      }
+      s.textContent = "Ainda não sincronizado com o banco de dados — salvo no aparelho.";
+    }
+
+    /* ---------------- exclusão intencional (lápide) ----------------
+       Chamar ANTES do saveState(), com o item já fora da lista local.
+       Enfileira o DELETE da linha, tira a chave do mapa e grava a lápide
+       (que também vai para a fila como upsert de ref_deleted). Sem isso,
+       a proteção localVazio bloquearia o DELETE quando a exclusão esvazia
+       a lista (ex.: arquivar o último pedido da refeição) e o item
+       ressuscitaria no próximo pull. */
+    function sbRegistrarExclusao(defKey, key) {
+      try {
+        var def = null;
+        TABLES.forEach(function (d) { if (d.key === defKey) def = d; });
+        if (!def || key === undefined || key === null || String(key) === "") return;
+        key = String(key);
+        var m = loadMeta();
+        if (m.map[defKey]) delete m.map[defKey][key];
+        saveMeta(m);
+        enqueueOutbox(def.table, key, "delete");
+        ensureDeleted();
+        if (!Array.isArray(appState.sbDeleted[defKey])) appState.sbDeleted[defKey] = [];
+        if (appState.sbDeleted[defKey].indexOf(key) < 0) appState.sbDeleted[defKey].push(key);
+        enqueueOutbox("ref_deleted", defKey + ":" + key, "upsert");
+      } catch (e) { /* a lápide nunca pode quebrar a exclusão */ }
+    }
+
+    /* ---------------- detectar mudanças locais ---------------- */
+    function onLocalChange() {
+      try {
+        /* Aparelho novo sem estado guardado e sem nenhum pull completo:
+           não enfileirar nada — os padrões do arquivo não podem subir. */
+        if (!hadStoredState && !firstPullDone) return;
+        /* As mudanças são enfileiradas mesmo offline: a fila fica no
+           aparelho e o flush envia quando a internet voltar. */
+        var m = loadMeta(), has = false;
+        TABLES.forEach(function (def) {
+          var list = def.list();
+          var map = m.map[def.key] || (m.map[def.key] = {});
+          /* PROTEÇÃO localVazio: lista local vazia mas o mapa tem chaves
+             significa aparelho limpo/restaurado — NÃO enfileirar deletes.
+             Descarta só o registro antigo e deixa o próximo pull baixar do
+             banco de novo. */
+          var localVazio = !list.length && Object.keys(map).length;
+          if (localVazio) {
+            m.map[def.key] = {};
+            return;
+          }
+          var seen = {};
+          list.forEach(function (row) {
+            var k = keyOf(def, row);
+            if (!k) return;
+            seen[k] = true;
+            var rowOut = def.toRow(row, (map[k] && map[k].u) || nowIso());
+            var h = rowHash(rowOut);
+            if (!map[k] || map[k].h !== h) {
+              map[k] = { h: h, u: nowIso() };
+              enqueueOutbox(def.table, k, "upsert");
+              has = true;
+            }
+          });
+          Object.keys(map).forEach(function (k) {
+            if (!seen[k]) { delete map[k]; enqueueOutbox(def.table, k, "delete"); has = true; }
+          });
+        });
+        saveMeta(m);
+        if (has) scheduleFlush();
+        setStatus();
+      } catch (e) { /* sincronização nunca pode quebrar o aplicativo */ }
+    }
+
+    /* ---------------- rede (com timeout curto, nunca trava) ---------------- */
+    function req(url, opts) {
+      var c = null;
+      try { c = new AbortController(); } catch (e) {}
+      var timer = null;
+      if (c) { timer = setTimeout(function () { try { c.abort(); } catch (e) {} }, NET_TIMEOUT); }
+      var o = opts || {};
+      o.headers = o.headers || {};
+      o.headers.apikey = SB_KEY;
+      o.headers.Authorization = "Bearer " + SB_KEY;
+      if (c) o.signal = c.signal;
+      return fetch(url, o).then(function (r) { if (timer) clearTimeout(timer); return r; }, function (err) { if (timer) clearTimeout(timer); throw err; });
+    }
+    function tableDef(table) { for (var i = 0; i < TABLES.length; i++) { if (TABLES[i].table === table) return TABLES[i]; } return null; }
+    function findLocal(def, key) {
+      var list = def.list();
+      for (var i = 0; i < list.length; i++) { if (keyOf(def, list[i]) === key) return list[i]; }
+      return null;
+    }
+
+    /* Envia a fila de saída, um por vez. Se qualquer envio falhar, para e
+       deixa o restante para a próxima tentativa. */
+    function flushOutbox() {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return Promise.resolve(false);
+      var o = loadOutbox();
+      if (!o.length) return Promise.resolve(true);
+      /* mesma linha várias vezes: só a última operação vale */
+      var dedup = {}, order = [];
+      o.forEach(function (x) { var k = x.t + "|" + x.k; if (!dedup[k]) order.push(k); dedup[k] = x; });
+      var items = order.map(function (k) { return dedup[k]; });
+      var chain = Promise.resolve(true);
+      items.forEach(function (entry) {
+        chain = chain.then(function (ok) {
+          if (!ok) return false;
+          var def = tableDef(entry.t);
+          if (!def) return true;
+          if (entry.op === "delete") {
+            var url = SB_URL + "/rest/v1/" + entry.t + "?" + def.keyCol + "=eq." + encodeURIComponent(entry.k);
+            return req(url, { method: "DELETE", headers: { Prefer: "return=minimal" } }).then(function (r) {
+              if (r.ok || r.status === 404) { removeFromOutbox(entry); return true; }
+              return false;
+            }, function () { return false; });
+          }
+          var item = findLocal(def, entry.k);
+          if (!item) { removeFromOutbox(entry); return true; } /* apagado depois de enfileirar */
+          var m = loadMeta();
+          var u = (m.map[def.key] && m.map[def.key][entry.k] && m.map[def.key][entry.k].u) || nowIso();
+          var row = def.toRow(item, u);
+          var url2 = SB_URL + "/rest/v1/" + entry.t + "?on_conflict=" + def.keyCol;
+          return req(url2, { method: "POST", headers: { "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(row) }).then(function (r) {
+            if (r.ok) { removeFromOutbox(entry); return true; }
+            return false;
+          }, function () { return false; });
+        });
+      });
+      return chain;
+    }
+    function removeFromOutbox(entry) {
+      var o = loadOutbox().filter(function (x) { return !(x.t === entry.t && x.k === entry.k && x.op === entry.op); });
+      saveOutbox(o);
+    }
+
+    /* ---------------- baixar e mesclar (vale a mais recente) ---------------- */
+    function pullAll() {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return Promise.resolve(false);
+      var chain = Promise.resolve(true);
+      var changed = false;
+      var todasOK = true; /* só vira false se alguma tabela falhar neste pull */
+      TABLES.forEach(function (def) {
+        chain = chain.then(function () {
+          return req(SB_URL + "/rest/v1/" + def.table + "?select=*&limit=" + PULL_LIMIT, { method: "GET" }).then(function (r) {
+            if (!r.ok) { todasOK = false; return; }
+            return r.json().then(function (rows) {
+              if (!Array.isArray(rows)) { todasOK = false; return; }
+              var m = loadMeta();
+              if (!m.map[def.key]) m.map[def.key] = {};
+              rows.forEach(function (rrow) {
+                var local = def.fromRow(rrow);
+                var k = keyOf(def, local);
+                if (!k) return;
+                var remoteU = rrow.updated_at || "";
+                var meta = m.map[def.key][k];
+                if (!meta || (remoteU && (!meta.u || remoteU > meta.u))) {
+                  var res = applyRemoteRow(def, local);
+                  if (res === false) return; /* lápide ou duplicado: não marca como visto */
+                  m.map[def.key][k] = { h: rowHash(def.toRow(local, remoteU)), u: remoteU || (meta && meta.u) || "" };
+                  changed = true;
+                }
+              });
+              /* Ordem de exibição (equipes/casas): a ordem do banco vale —
+                 ordena a lista local pela ordem que veio no pull, para a
+                 ordem convergir entre aparelhos em vez de cada um reenviar
+                 a sua (o que faria a ordem ficar pingando de um lado para
+                 o outro a cada ciclo). */
+              try {
+                if ((def.key === "teams" || def.key === "houses") && rows.length) {
+                  var ordemMap = {};
+                  rows.forEach(function (rrow) { ordemMap[String(rrow[def.keyCol])] = (typeof rrow.ordem === "number" ? rrow.ordem : 999); });
+                  var before = (def.key === "teams" ? (appState.teams || []).map(function (t) { return t.name; }).join("|") : (appState.houses || []).join("|"));
+                  if (def.key === "teams") {
+                    (appState.teams || []).sort(function (a, b) {
+                      var oa = (ordemMap[a.name] !== undefined ? ordemMap[a.name] : 999);
+                      var ob = (ordemMap[b.name] !== undefined ? ordemMap[b.name] : 999);
+                      return oa - ob;
+                    });
+                  } else {
+                    (appState.houses || []).sort(function (a, b) {
+                      var oa = (ordemMap[a] !== undefined ? ordemMap[a] : 999);
+                      var ob = (ordemMap[b] !== undefined ? ordemMap[b] : 999);
+                      return oa - ob;
+                    });
+                  }
+                  var after = (def.key === "teams" ? (appState.teams || []).map(function (t) { return t.name; }).join("|") : (appState.houses || []).join("|"));
+                  if (before !== after) changed = true;
+                }
+              } catch (e) { /* a ordenação nunca pode quebrar o pull */ }
+              /* Limpeza de cópias velhas (v17): se um item que este aparelho
+                 já tinha foi apagado do banco por outro aparelho, ele sai
+                 daqui também — senão, ao editar a cópia velha, o upsert o
+                 ressuscitaria no banco. Proteções (não mexer sem pensar):
+                 - só depois de um ciclo completo bem-sucedido (flag);
+                 - nunca o registro de lápides (só-crescente);
+                 - só quando o pull trouxe a tabela inteira (menos de 1000
+                   linhas; com o limite cheio pode haver mais fora da página);
+                 - só itens cuja chave está no mapa (já sincronizados ao
+                   banco alguma vez) e sem alteração pendente na outbox
+                   (um item criado/editado aqui entre o flush e o pull ainda
+                   não subiu — a fila prova isso e ele não pode sumir);
+                 - a remoção é só local: não enfileira DELETE (o banco já
+                   não tem a linha) e não gera lápide. */
+              try {
+                if (cicloCompletoOK && def.key !== "deleted" && rows.length < PULL_LIMIT) {
+                  var remoto = {};
+                  rows.forEach(function (rrow) { remoto[String(rrow[def.keyCol])] = true; });
+                  var mapa = m.map[def.key] || {};
+                  var pendentes = {};
+                  loadOutbox().forEach(function (x) { pendentes[x.t + "|" + x.k] = true; });
+                  def.list().slice().forEach(function (item) {
+                    var k = keyOf(def, item);
+                    if (mapa[k] && !remoto[k] && !pendentes[def.table + "|" + k]) {
+                      removeLocalRow(def, k);
+                      delete m.map[def.key][k];
+                      changed = true;
+                    }
+                  });
+                }
+              } catch (e) { /* a limpeza nunca pode quebrar o pull */ }
+              saveMeta(m);
+            }, function () { todasOK = false; });
+          }, function () { todasOK = false; });
+        });
+      });
+      return chain.then(function () {
+        if (todasOK) { cicloCompletoOK = true; firstPullDone = true; /* primeiro ciclo completo: o pull passa a limpar cópias velhas */ }
+        if (changed) {
+          /* Depois de baixar, enfileira o que estava só neste aparelho
+             (ex.: pedido criado offline num aparelho novo) — o flush da
+             próxima tentativa envia. */
+          try { _refSbRawSave(); onLocalChange(); if (!isPublicPage()) renderAll(); } catch (e) {}
+        }
+        var m = loadMeta(); m.lastPull = nowIso(); saveMeta(m);
+        return todasOK;
+      });
+    }
+    /* Devolve false quando a linha remota NÃO deve ser aplicada nem marcada
+       no mapa (lápide, ou duplicado mais novo que o pedido local). */
+    function applyRemoteRow(def, local) {
+      if (def.key === "orders") {
+        var k = keyOf(def, local);
+        if (isTombstoned("orders", k)) return false;
+        var meal = local.meal || "almoco";
+        if (!appState.orders[meal]) appState.orders[meal] = [];
+        var bucket = appState.orders[meal];
+        /* regra de um pedido por pessoa por refeição: fica o mais antigo.
+           Se o remoto for o mais novo, ele é um duplicado — apaga a linha
+           dele do banco (o local, mais antigo, é o que vale). */
+        var dupIdx = -1;
+        for (var i = 0; i < bucket.length; i++) {
+          var o = bucket[i];
+          if (o.id !== k && normName(o.name) === normName(local.name)) { dupIdx = i; break; }
+        }
+        if (dupIdx >= 0) {
+          var localDup = bucket[dupIdx];
+          var tLocal = new Date(localDup.createdAt || 0).getTime();
+          var tRemote = new Date(local.createdAt || 0).getTime();
+          if (tRemote >= tLocal) {
+            enqueueOutbox(def.table, k, "delete");
+            return false;
+          }
+          bucket.splice(dupIdx, 1);
+        }
+        var idx = -1;
+        for (var j = 0; j < bucket.length; j++) { if (bucket[j].id === k) { idx = j; break; } }
+        if (idx >= 0) bucket[idx] = local; else bucket.push(local);
+        return true;
+      }
+      if (def.key === "history") {
+        var hk = keyOf(def, local);
+        if (isTombstoned("history", hk)) return false;
+        if (!Array.isArray(appState.history)) appState.history = [];
+        var hi = -1;
+        for (var h = 0; h < appState.history.length; h++) { if (appState.history[h].id === hk) { hi = h; break; } }
+        if (hi >= 0) appState.history[hi] = local; else appState.history.push(local);
+        return true;
+      }
+      if (def.key === "teams") {
+        var tk = keyOf(def, local);
+        if (isTombstoned("teams", tk)) return false;
+        if (!Array.isArray(appState.teams)) appState.teams = [];
+        var ti = -1;
+        for (var t = 0; t < appState.teams.length; t++) { if (appState.teams[t].name === tk) { ti = t; break; } }
+        if (ti >= 0) appState.teams[ti] = { name: local.name, members: local.members || [] };
+        else appState.teams.push({ name: local.name, members: local.members || [] });
+        return true;
+      }
+      if (def.key === "people") {
+        var pk = keyOf(def, local);
+        if (isTombstoned("people", pk)) return false;
+        if (!appState.peopleMeta) appState.peopleMeta = {};
+        if (!local.house && !local.phone && !local.noBeans) delete appState.peopleMeta[pk];
+        else appState.peopleMeta[pk] = { house: local.house || "", phone: local.phone || "", noBeans: !!local.noBeans };
+        if (appState.peopleMeta[pk] && !appState.peopleMeta[pk].house && !appState.peopleMeta[pk].phone && !appState.peopleMeta[pk].noBeans) delete appState.peopleMeta[pk];
+        return true;
+      }
+      if (def.key === "houses") {
+        var hk2 = keyOf(def, local);
+        if (isTombstoned("houses", hk2)) return false;
+        if (!Array.isArray(appState.houses)) appState.houses = [];
+        if (appState.houses.indexOf(hk2) < 0) appState.houses.push(hk2);
+        return true;
+      }
+      if (def.key === "menus") {
+        var mk = keyOf(def, local);
+        if (!appState.menus) appState.menus = {};
+        if (!appState.menuPhotos) appState.menuPhotos = {};
+        appState.menus[mk] = { dishes: local.dishes || [], sides: local.sides || [], standardDesc: local.standardDesc || "", cafeDesc: local.cafeDesc || "" };
+        appState.menuPhotos[mk] = local.photo || "";
+        return true;
+      }
+      if (def.key === "config") {
+        if (local.chave === "date") appState.date = (local.valor === undefined || local.valor === null) ? appState.date : String(local.valor);
+        else if (local.chave === "activeMeal") appState.activeMeal = local.valor || appState.activeMeal;
+        else if (local.chave === "reportMode") appState.reportMode = local.valor || appState.reportMode;
+        else if (local.chave === "clearedAt") appState.clearedAt = local.valor || appState.clearedAt;
+        else if (local.chave === "prevTotals" && local.valor && typeof local.valor === "object") appState.prevTotals = local.valor;
+        return true;
+      }
+      if (def.key === "deleted") {
+        ensureDeleted();
+        if (!Array.isArray(appState.sbDeleted[local.colecao])) appState.sbDeleted[local.colecao] = [];
+        if (appState.sbDeleted[local.colecao].indexOf(local.chave) < 0) appState.sbDeleted[local.colecao].push(local.chave);
+        /* a exclusão propaga: tira o registro da lista local */
+        removeLocalRow({ key: local.colecao }, local.chave);
+        return true;
+      }
+      return true;
+    }
+    /* Espelho do applyRemoteRow, para a limpeza de cópias velhas no pull
+       (v17): tira do estado local o item com a chave, sem tocar no banco.
+       Sem ramo para "deleted": o registro de lápides é só-crescente e
+       nunca é removido por aqui. */
+    function removeLocalRow(def, key) {
+      if (def.key === "orders") {
+        ["cafe", "almoco", "janta"].forEach(function (meal) {
+          if (!Array.isArray(appState.orders[meal])) return;
+          var i = -1;
+          for (var q = 0; q < appState.orders[meal].length; q++) { if (appState.orders[meal][q].id === key) { i = q; break; } }
+          if (i >= 0) appState.orders[meal].splice(i, 1);
+        });
+        return;
+      }
+      if (def.key === "history") {
+        if (!Array.isArray(appState.history)) return;
+        var hi = -1;
+        for (var h = 0; h < appState.history.length; h++) { if (appState.history[h].id === key) { hi = h; break; } }
+        if (hi >= 0) appState.history.splice(hi, 1);
+        return;
+      }
+      if (def.key === "teams") {
+        if (!Array.isArray(appState.teams)) return;
+        var ti = -1, members = [];
+        for (var t = 0; t < appState.teams.length; t++) { if (appState.teams[t].name === key) { ti = t; members = appState.teams[t].members || []; break; } }
+        if (ti < 0) return;
+        appState.teams.splice(ti, 1);
+        /* como no removeTeam do aplicativo: os nomes vão para "Sem equipe" */
+        var sem = null;
+        for (var s = 0; s < appState.teams.length; s++) { if (appState.teams[s].name === "Sem equipe") { sem = appState.teams[s]; break; } }
+        if (!sem) { sem = { name: "Sem equipe", members: [] }; appState.teams.push(sem); }
+        members.forEach(function (n) {
+          var exists = false;
+          (sem.members || []).forEach(function (m) { if (String(m).toLowerCase() === String(n).toLowerCase()) exists = true; });
+          if (!exists) sem.members.push(n);
+        });
+        return;
+      }
+      if (def.key === "people") {
+        if (!appState.peopleMeta) return;
+        delete appState.peopleMeta[key];
+        return;
+      }
+      if (def.key === "houses") {
+        if (!Array.isArray(appState.houses)) return;
+        var hx = appState.houses.indexOf(key);
+        if (hx >= 0) appState.houses.splice(hx, 1);
+        /* como no removeHouse do aplicativo: as pessoas ficam sem casa */
+        if (appState.peopleMeta) {
+          Object.keys(appState.peopleMeta).forEach(function (pk) {
+            var pm = appState.peopleMeta[pk];
+            if (pm && pm.house === key) delete pm.house;
+            if (pm && !pm.house && !pm.phone && !pm.noBeans) delete appState.peopleMeta[pk];
+          });
+        }
+        return;
+      }
+    }
+
+    /* ---------------- ciclo completo ---------------- */
+    var flushTimer = null;
+    function scheduleFlush() {
+      if (flushTimer) return;
+      flushTimer = setTimeout(function () { flushTimer = null; cycle(false); }, 2000);
+    }
+    function cycle(manual) {
+      if (syncState.running) return;
+      if (!booted) { setStatus(); return; }
+      if (typeof navigator !== "undefined" && navigator.onLine === false) { setStatus(); return; }
+      /* Na página pública do link, só envia a fila (o pedido que a pessoa
+         acabou de fazer); o pull não roda lá, para não mexer na página. */
+      if (isPublicPage()) {
+        syncState.running = true; setStatus();
+        flushOutbox().then(function (flushed) {
+          syncState.running = false;
+          if (flushed) { var m = loadMeta(); m.lastOk = nowIso(); saveMeta(m); }
+          else syncState.lastError = nowIso();
+          setStatus();
+        }).catch(function () { syncState.running = false; syncState.lastError = nowIso(); setStatus(); });
+        return;
+      }
+      syncState.running = true; setStatus();
+      flushOutbox().then(function (flushed) {
+        if (!flushed) { syncState.running = false; syncState.lastError = nowIso(); setStatus(); return; }
+        return pullAll().then(function () {
+          syncState.running = false; syncState.lastError = null;
+          var m = loadMeta(); m.lastOk = nowIso(); saveMeta(m);
+          setStatus();
+        });
+      }).catch(function () {
+        syncState.running = false; syncState.lastError = nowIso(); setStatus();
+      });
+      if (manual) { /* o botão só dispara o ciclo; o texto do indicador mostra o resultado */ }
+    }
+
+    /* ---------------- ligar tudo sem tocar no resto do aplicativo ---------------- */
+    var _refSbRawSave = saveState; /* guardar o saveState com o gancho do Drive */
+    var _refSbRawLoad = loadState;
+    window.saveState = function () { _refSbRawSave(); onLocalChange(); };
+    window.loadState = function () { _refSbRawLoad(); booted = true; onLocalChange(); };
+    /* A exclusão intencional grava a lápide antes do saveState: os
+       handlers do aplicativo (deleteOrder, clearOrdersEverywhere,
+       saveEmployeesList, saveHouses) chamam esta função global. */
+    window.__refSbRegistrar = sbRegistrarExclusao;
+    /* Gancho de teste (Node + vm): não afeta o aplicativo. */
+    window.__refSbTest = {
+      TABLES: TABLES, loadMeta: loadMeta, loadOutbox: loadOutbox,
+      onLocalChange: onLocalChange, flushOutbox: flushOutbox, pullAll: pullAll,
+      cycle: cycle, registrar: sbRegistrarExclusao, setStatus: setStatus,
+      isPublicPage: isPublicPage, getBooted: function () { return booted; },
+      getCicloCompletoOK: function () { return cicloCompletoOK; }
+    };
+    var btn = el("btnRefSbSyncNow");
+    if (btn) { btn.addEventListener("click", function () { cycle(true); }); }
+    if (typeof window !== "undefined") {
+      window.addEventListener("online", function () { cycle(false); });
+      window.addEventListener("offline", function () { setStatus(); });
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) cycle(false); });
+    }
+    setInterval(function () { cycle(false); }, 60000);
+    setStatus();
+    /* Primeira passada só depois que o aplicativo carregar o estado local
+       (o loadState do aplicativo roda no DOMContentLoaded, antes deste
+       listener, que foi registrado depois). Antes disso o appState ainda
+       é o padrão do arquivo — enfileirar aquilo subiria cardápio e nomes
+       de exemplo para o banco. */
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", function () {
+        if (!isPublicPage()) { onLocalChange(); cycle(false); }
+      });
+    } else if (!isPublicPage()) {
+      onLocalChange(); cycle(false);
+    }
+  } catch (e) { /* a sincronização nunca pode quebrar o aplicativo */ }
+})();
+</script>
+
 <script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
 
     <!-- PÁGINA ISOLADA DE PEDIDO (link enviado à equipe) -->
