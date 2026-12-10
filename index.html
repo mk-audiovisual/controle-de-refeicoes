@@ -261,14 +261,6 @@ function main(){
 try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 })();
 </script>
-    <div id="driveBar" class="bg-slate-900 text-white text-xs px-4 py-2 flex flex-wrap items-center gap-2 justify-between">
-      <span id="driveStatus">Google Drive: não conectado — os pedidos ficam salvos neste aparelho.</span>
-      <span class="flex gap-2">
-        <button onclick="driveConnect()" class="bg-orange-500 hover:bg-orange-600 text-white font-bold px-3 py-1 rounded-lg">Conectar ao Google Drive</button>
-        <button onclick="driveSyncNow()" class="bg-white text-slate-900 font-bold px-3 py-1 rounded-lg">Sincronizar agora</button>
-      </span>
-    </div>
-
     <!-- Cabeçalho Principal -->
     <header class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white shadow-lg sticky top-0 z-30">
         <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -450,7 +442,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Nome do Funcionário *</label>
-                            <input type="text" id="employeeNameInput" required
+                            <input type="text" id="employeeNameInput" required onchange="applyPersonDefaultsToForm()"
                                 placeholder="Selecione acima ou digite..."
                                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-orange-500 focus:ring-2 focus:ring-orange-100 text-sm font-semibold outline-none">
                         </div>
@@ -464,6 +456,26 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                                 <option value="Grande (G)">Grande (G)</option>
                             </select>
                         </div>
+                    </div>
+
+                    <!-- Tipo do pedido e casa de entrega (só na janta) -->
+                    <div id="orderKindContainer" class="hidden">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Tipo do pedido (janta)</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" id="kindBtn-marmita" onclick="selectOrderKind('marmita')"
+                                class="py-2.5 rounded-xl border text-sm font-extrabold transition cursor-pointer">🍱 Marmita</button>
+                            <button type="button" id="kindBtn-lanche" onclick="selectOrderKind('lanche')"
+                                class="py-2.5 rounded-xl border text-sm font-extrabold transition cursor-pointer">🥪 Lanche</button>
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-1">À noite, quem preferir pode pedir lanche em vez da marmita.</p>
+                    </div>
+
+                    <div id="orderHouseContainer" class="hidden">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">🏠 Casa de entrega (janta)</label>
+                        <select id="orderHouseSelect"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-orange-500 text-sm font-semibold bg-white outline-none">
+                        </select>
+                        <p class="text-[11px] text-slate-400 mt-1">Já vem com a casa cadastrada da pessoa — troque aqui se for entregar em outra casa.</p>
                     </div>
 
                     <!-- Opções de Prato Principal (Almoço e Janta) -->
@@ -483,6 +495,14 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                             </div>
                         </div>
                         <div id="sidesGrid" class="flex flex-wrap gap-2"></div>
+                    </div>
+
+                    <!-- Sem feijão -->
+                    <div id="orderNoBeansContainer" class="hidden">
+                        <label class="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-amber-200 bg-amber-50 cursor-pointer">
+                            <input type="checkbox" id="noBeansCheckbox" onchange="toggleNoBeans()" class="w-4 h-4 accent-amber-600">
+                            <span class="text-xs font-bold text-amber-800">🚫 Sem feijão — não colocar feijão neste pedido</span>
+                        </label>
                     </div>
 
                     <!-- Observação -->
@@ -666,6 +686,16 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         </div>
     </main>
 
+    <!-- Sincronização (discreta, no rodapé): o aplicativo continua
+         sincronizando pelo Google Drive/Apps Script — só o aviso do topo saiu. -->
+    <div id="driveBar" class="max-w-7xl mx-auto px-4 pb-4 text-center">
+      <span id="driveStatus" class="text-[11px] text-slate-400"></span>
+      <span class="inline-flex gap-3 ml-1">
+        <button onclick="driveConnect()" class="text-[11px] font-bold text-slate-400 hover:text-slate-600 underline cursor-pointer">Conectar ao Google Drive</button>
+        <button onclick="driveSyncNow()" class="text-[11px] font-bold text-slate-400 hover:text-slate-600 underline cursor-pointer">Sincronizar agora</button>
+      </span>
+    </div>
+
     <!-- MODAL 1: Gerenciar Lista Fixa de Funcionários -->
     <div id="employeesModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 space-y-4">
@@ -722,6 +752,12 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             </p>
 
             <div id="housesEditor" class="space-y-3 max-h-80 overflow-y-auto pr-1 custom-scrollbar"></div>
+
+            <div class="border-t border-slate-100 pt-3">
+                <p class="text-xs font-extrabold text-slate-700">🚫 Sem feijão — quem não quer feijão</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Marque quem não quer feijão na marmita. O pedido dessa pessoa já sai marcado "sem feijão" e aparece na lista, no relatório e no WhatsApp.</p>
+                <div id="noBeansEditor" class="mt-2 space-y-1 max-h-40 overflow-y-auto pr-1 custom-scrollbar"></div>
+            </div>
 
             <div class="flex gap-2">
                 <input id="newHouseNameInput" type="text" placeholder="Nome da nova casa (ex.: Casa 30)"
@@ -785,6 +821,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             </div>
 
             <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="copyLunchMenuBtn" onclick="copyLunchMenuToDinnerManual()"
+                    class="hidden mr-auto px-4 py-2 rounded-xl bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-xs font-extrabold cursor-pointer">
+                    📋 Copiar cardápio do almoço
+                </button>
                 <button type="button" onclick="closeMenuModal()"
                     class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
                     Cancelar
@@ -1150,7 +1190,60 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           if(!key) return;
           if(!appState.peopleMeta[key]) appState.peopleMeta[key] = {};
           Object.keys(patch || {}).forEach(function(k){ appState.peopleMeta[key][k] = patch[k]; });
-          if(!appState.peopleMeta[key].house && !appState.peopleMeta[key].phone) delete appState.peopleMeta[key];
+          if(!appState.peopleMeta[key].house && !appState.peopleMeta[key].phone && !appState.peopleMeta[key].noBeans) delete appState.peopleMeta[key];
+        }
+        // "Sem feijão" é um marcador da pessoa (peopleMeta), como a casa e o
+        // telefone: quem não quer feijão já sai com o pedido marcado.
+        function noBeansOf(name){
+          if(!name || !appState.peopleMeta) return false;
+          var m = appState.peopleMeta[normName(stripLeadDash(name))];
+          return !!(m && m.noBeans);
+        }
+        function isFeijaoSide(s){ return normName(s).indexOf("feijao") !== -1; }
+        // Casa do pedido: na janta vale a casa escolhida na hora do pedido
+        // (foto do momento); nos pedidos sem esse campo vale a casa
+        // cadastrada da pessoa, como antes.
+        function houseOfOrder(o){
+          if(o && Object.prototype.hasOwnProperty.call(o, "house")) return o.house || "";
+          return houseOf(o ? o.name : "");
+        }
+        function entryHouse(o){ return houseOfOrder(o) || "Sem casa"; }
+        // Acompanhamentos que aparecem no pedido: com "sem feijão", o feijão
+        // some da lista (a cozinha vê "Sem feijão" no lugar).
+        function displaySides(order, meal){
+          var sides = (order && order.sides) || [];
+          if(order && order.noBeans) sides = sides.filter(function(s){ return !isFeijaoSide(s); });
+          return sides;
+        }
+        function menusEqual(a, b){
+          var da = ((a && a.dishes) || []).join("|"), db = ((b && b.dishes) || []).join("|");
+          var sa = ((a && a.sides) || []).join("|"), sb = ((b && b.sides) || []).join("|");
+          return da === db && sa === sb;
+        }
+        // Copia o cardápio do almoço (pratos, acompanhamentos e foto) para a
+        // janta. Devolve true se copiou.
+        function copyLunchMenuToDinner(){
+          if(!appState.menus || !appState.menus.almoco) return false;
+          appState.menus.janta = JSON.parse(JSON.stringify(appState.menus.almoco));
+          if(appState.menuPhotos && appState.menuPhotos.almoco){
+            if(!appState.menuPhotos) appState.menuPhotos = { cafe: "", almoco: "", janta: "" };
+            appState.menuPhotos.janta = appState.menuPhotos.almoco;
+          }
+          return true;
+        }
+        // Botão "Copiar cardápio do almoço" no editor da janta: se a janta já
+        // tem um cardápio próprio diferente, pergunta antes de substituir.
+        function copyLunchMenuToDinnerManual(){
+          if(!appState.menus || !appState.menus.almoco) return;
+          var j = appState.menus.janta || { dishes: [], sides: [] };
+          if((j.dishes || []).length && !menusEqual(j, appState.menus.almoco)){
+            if(!confirm("A janta já tem um cardápio próprio. Substituir pelo cardápio do almoço?")) return;
+          }
+          copyLunchMenuToDinner();
+          saveState();
+          closeMenuModal();
+          renderAll();
+          showToast("Cardápio do almoço copiado para a janta!", "📋");
         }
         // Número pronto para o wa.me: só dígitos, com DDI 55 na frente.
         function waPhone(digits){
@@ -1176,7 +1269,9 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         function groupOrdersByHouse(list){
           var groups = {}, order = [];
           (list || []).forEach(function(o){
-            var h = houseOf(o.name) || "Sem casa";
+            // Na janta vale a casa escolhida na hora do pedido; nos demais
+            // pedidos (sem o campo) vale a casa cadastrada da pessoa.
+            var h = houseOfOrder(o) || "Sem casa";
             if(!groups[h]){ groups[h] = []; order.push(h); }
             groups[h].push(o.name);
           });
@@ -1485,14 +1580,95 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             } else {
                 resetOrderForm(false);
                 document.getElementById('employeeNameInput').value = name;
+                applyPersonDefaultsToForm();
                 renderEmployeeSelectorGrid();
             }
+        }
+
+        // =========================================================================
+        // EXTRAS DO PEDIDO DA JANTA — lanche, sem feijão e casa de entrega
+        // =========================================================================
+        var selectedKind = 'marmita'; // 'marmita' ou 'lanche' (só na janta)
+        function selectOrderKind(kind){
+          selectedKind = (kind === 'lanche') ? 'lanche' : 'marmita';
+          if(appState.activeMeal === 'janta'){
+            var m = appState.menus.janta;
+            if(selectedKind === 'lanche'){ selectedDish = 'LANCHE'; selectedSides = new Set(); }
+            else { selectedDish = (m && m.dishes[0]) || ''; selectedSides = new Set((m && m.sides) || []); }
+          }
+          renderMenuOptions();
+        }
+        function renderOrderHouseOptions(){
+          var sel = document.getElementById('orderHouseSelect');
+          if(!sel) return;
+          var cur = sel.value;
+          sel.innerHTML = '<option value="">Sem casa</option>' + (appState.houses || []).map(function(h){
+            return '<option value="' + escapeHtml(h) + '">' + escapeHtml(h) + '</option>';
+          }).join('');
+          if(cur !== undefined && cur !== null){
+            var ok = (cur === '') || (appState.houses || []).some(function(h){ return h === cur; });
+            sel.value = ok ? cur : '';
+          }
+        }
+        // Mostra/esconde os campos extras do pedido conforme a refeição:
+        // tipo (marmita/lanche) e casa só na janta; "sem feijão" no almoço e na janta.
+        function renderOrderExtrasUI(){
+          var meal = appState.activeMeal;
+          var isJanta = meal === 'janta';
+          var isCafe = meal === 'cafe';
+          var kindC = document.getElementById('orderKindContainer');
+          var houseC = document.getElementById('orderHouseContainer');
+          var nbC = document.getElementById('orderNoBeansContainer');
+          if(kindC) kindC.classList.toggle('hidden', !isJanta);
+          if(houseC) houseC.classList.toggle('hidden', !isJanta);
+          if(nbC) nbC.classList.toggle('hidden', isCafe);
+          if(isJanta){
+            var bM = document.getElementById('kindBtn-marmita'), bL = document.getElementById('kindBtn-lanche');
+            var on = 'py-2.5 rounded-xl border text-sm font-extrabold transition cursor-pointer bg-orange-600 text-white border-orange-600 shadow-sm';
+            var off = 'py-2.5 rounded-xl border text-sm font-extrabold transition cursor-pointer bg-slate-50 text-slate-700 border-slate-200 hover:border-orange-300';
+            if(bM) bM.className = selectedKind === 'lanche' ? off : on;
+            if(bL) bL.className = selectedKind === 'lanche' ? on : off;
+            renderOrderHouseOptions();
+          }
+          var dishC = document.getElementById('mainDishContainer');
+          var sidesC = document.getElementById('sidesContainer');
+          var hideDishes = isJanta && selectedKind === 'lanche';
+          if(dishC) dishC.classList.toggle('hidden', hideDishes);
+          if(sidesC) sidesC.classList.toggle('hidden', hideDishes);
+        }
+        // Padrões da pessoa no formulário: "sem feijão" do cadastro e a casa
+        // cadastrada. Não mexe no pedido que já está sendo editado.
+        function applyPersonDefaultsToForm(){
+          var name = (document.getElementById('employeeNameInput').value || '').trim();
+          if(!name) return;
+          var canon = canonicalPersonName(name) || name;
+          var nb = document.getElementById('noBeansCheckbox');
+          if(nb) nb.checked = noBeansOf(canon);
+          var hs = document.getElementById('orderHouseSelect');
+          if(hs && appState.activeMeal === 'janta'){
+            renderOrderHouseOptions();
+            hs.value = houseOf(canon) || '';
+          }
+          if(nb && nb.checked){
+            var removed = false;
+            selectedSides.forEach(function(s){ if(isFeijaoSide(s)){ selectedSides.delete(s); removed = true; } });
+            if(removed) renderMenuOptions();
+          }
+        }
+        function toggleNoBeans(){
+          var nb = document.getElementById('noBeansCheckbox');
+          if(nb && nb.checked){
+            var removed = false;
+            selectedSides.forEach(function(s){ if(isFeijaoSide(s)){ selectedSides.delete(s); removed = true; } });
+            if(removed) renderMenuOptions();
+          }
         }
 
         // =========================================================================
         // 6. RENDERIZAÇÃO DO CARDÁPIO (PRATOS E ACOMPANHAMENTOS)
         // =========================================================================
         function renderMenuOptions() {
+            renderOrderExtrasUI();
             const meal = appState.activeMeal;
             if (meal === 'cafe') return;
 
@@ -1579,12 +1755,15 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             const editingId = document.getElementById('editingOrderId').value;
             const obs = document.getElementById('orderObsInput').value.trim();
             const size = meal === 'cafe' ? 'Padrão' : document.getElementById('mealSizeInput').value;
+            const isLanche = meal === 'janta' && selectedKind === 'lanche';
             const dish = meal === 'cafe'
                 ? (appState.menus.cafe.standardDesc || defaultMenus.cafe.standardDesc)
-                : selectedDish;
-            const sides = meal === 'cafe'
+                : (isLanche ? 'LANCHE' : selectedDish);
+            const sides = (meal === 'cafe' || isLanche)
                 ? []
                 : appState.menus[meal].sides.filter(s => selectedSides.has(s));
+            const noBeans = meal !== 'cafe' && !!(document.getElementById('noBeansCheckbox') && document.getElementById('noBeansCheckbox').checked);
+            const orderHouse = meal === 'janta' ? (document.getElementById('orderHouseSelect') ? document.getElementById('orderHouseSelect').value : '') : '';
 
             const orderObj = {
                 id: editingId || ('ord-' + Date.now()),
@@ -1593,8 +1772,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 dish,
                 sides,
                 size,
-                obs
+                obs,
+                kind: isLanche ? 'lanche' : 'marmita',
+                noBeans: noBeans
             };
+            if (meal === 'janta') orderObj.house = orderHouse || '';
 
             const list = appState.orders[meal];
             if (editingId) {
@@ -1634,14 +1816,28 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 
             if (meal !== 'cafe') {
                 document.getElementById('mealSizeInput').value = order.size || 'Padrão';
-                selectedDish = order.dish;
-                selectedSides = new Set(order.sides || []);
+                if (meal === 'janta') {
+                    selectedKind = order.kind === 'lanche' ? 'lanche' : 'marmita';
+                    if (selectedKind === 'lanche') { selectedDish = 'LANCHE'; selectedSides = new Set(); }
+                    else { selectedDish = order.dish; selectedSides = new Set(order.sides || []); }
+                } else {
+                    selectedKind = 'marmita';
+                    selectedDish = order.dish;
+                    selectedSides = new Set(order.sides || []);
+                }
             }
 
             document.getElementById('submitBtnText').textContent = 'Salvar Alterações';
             document.getElementById('cancelEditBtn').classList.remove('hidden');
 
             renderMenuOptions();
+            var nbE = document.getElementById('noBeansCheckbox');
+            if (nbE) nbE.checked = !!order.noBeans;
+            var hsE = document.getElementById('orderHouseSelect');
+            if (hsE && meal === 'janta') {
+                renderOrderHouseOptions();
+                hsE.value = Object.prototype.hasOwnProperty.call(order, 'house') ? (order.house || '') : (houseOf(order.name) || '');
+            }
             renderEmployeeSelectorGrid();
             document.getElementById('orderForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
@@ -1663,6 +1859,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             document.getElementById('employeeNameInput').value = '';
             document.getElementById('orderObsInput').value = '';
             document.getElementById('mealSizeInput').value = 'Padrão';
+            selectedKind = 'marmita';
+            var nbR = document.getElementById('noBeansCheckbox');
+            if (nbR) nbR.checked = false;
+            var hsR = document.getElementById('orderHouseSelect');
+            if (hsR) { renderOrderHouseOptions(); hsR.value = ''; }
             document.getElementById('cancelEditBtn').classList.add('hidden');
             document.getElementById('submitBtnText').textContent =
                 meal === 'cafe' ? 'Confirmar Café Individual' : 'Adicionar Pedido';
@@ -1733,25 +1934,36 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                         <span class="text-xs font-extrabold text-slate-700">${escapeHtml(dishName)}</span>
                         <span class="px-2.5 py-0.5 rounded-lg bg-orange-600 text-white text-xs font-black">${qty}x</span>
                     </div>
-                `).join('');
+                `).join('') + (meal === 'janta' && list.some(function(o){ return o.kind === 'lanche'; }) ? `
+                    <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-orange-50 border border-orange-200/80">
+                        <span class="text-xs font-extrabold text-slate-700">🥪 Lanches / 🍱 Marmitas</span>
+                        <span class="text-xs font-black text-slate-700">${list.filter(function(o){ return o.kind === 'lanche'; }).length} lanches • ${list.filter(function(o){ return o.kind !== 'lanche'; }).length} marmitas</span>
+                    </div>
+                ` : '');
             }
 
             // Lista detalhada por funcionário
             const allSides = appState.menus[meal].sides || [];
             ordersContainer.innerHTML = list.map((order, idx) => {
-                const orderHouse = houseOf(order.name);
+                const orderHouse = houseOfOrder(order);
                 let sidesText = '';
-                if (meal !== 'cafe') {
-                    if (!order.sides || order.sides.length === 0) {
-                        sidesText = '<span class="text-rose-600 font-semibold">Sem acompanhamentos</span>';
-                    } else if (order.sides.length === allSides.length && allSides.length > 0) {
-                        sidesText = `Completo (${escapeHtml(order.sides.join(', '))})`;
+                if (meal !== 'cafe' && order.kind !== 'lanche') {
+                    var shownSides = displaySides(order, meal);
+                    if (shownSides.length === 0) {
+                        sidesText = order.noBeans
+                            ? '<span class="text-amber-700 font-semibold">Sem feijão</span>'
+                            : '<span class="text-rose-600 font-semibold">Sem acompanhamentos</span>';
+                    } else if (shownSides.length === allSides.length && allSides.length > 0) {
+                        sidesText = `Completo (${escapeHtml(shownSides.join(', '))})`;
                     } else {
-                        const missing = allSides.filter(s => !order.sides.includes(s));
-                        sidesText = `${escapeHtml(order.sides.join(', '))}` +
+                        const missing = allSides.filter(function(s){ return shownSides.indexOf(s) === -1 && !(order.noBeans && isFeijaoSide(s)); });
+                        sidesText = `${escapeHtml(shownSides.join(', '))}` +
                             (missing.length > 0 ? ` <span class="text-amber-700 italic">(Sem ${escapeHtml(missing.join(', '))})</span>` : '');
                     }
                 }
+                const dishLabel = order.kind === 'lanche'
+                    ? '🥪 Lanche'
+                    : ((meal === 'cafe' ? '☕' : '🍽️') + ' ' + escapeHtml(order.dish));
 
                 return `
                     <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white transition flex items-start justify-between gap-2">
@@ -1760,12 +1972,14 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                                 <span class="text-xs font-black text-orange-600">#${idx + 1}</span>
                                 <span class="text-sm font-extrabold text-slate-800 truncate">${escapeHtml(order.name)}</span>
                                 ${orderHouse ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 shrink-0">🏠 ${escapeHtml(orderHouse)}</span>` : ''}
+                                ${order.kind === 'lanche' ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 shrink-0">🥪 Lanche</span>` : ''}
+                                ${order.noBeans ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0">🚫 Sem feijão</span>` : ''}
                                 ${order.size && order.size !== 'Padrão' ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">${escapeHtml(order.size)}</span>` : ''}
                             </div>
                             <div class="text-xs font-bold text-slate-700">
-                                ${meal === 'cafe' ? '☕' : '🍽️'} ${escapeHtml(order.dish)}
+                                ${dishLabel}
                             </div>
-                            ${meal !== 'cafe' ? `<div class="text-[11px] text-slate-500">🥗 ${sidesText}</div>` : ''}
+                            ${meal !== 'cafe' && order.kind !== 'lanche' ? `<div class="text-[11px] text-slate-500">🥗 ${sidesText}</div>` : ''}
                             ${order.obs ? `<div class="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md inline-block">⚠️ Obs: ${escapeHtml(order.obs)}</div>` : ''}
                         </div>
 
@@ -1848,7 +2062,8 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                     lines.push(`_Nenhum funcionário confirmado ainda._`);
                 } else {
                     list.forEach((o, i) => {
-                        lines.push(`${i + 1}. ${o.name}`);
+                        var suf = (o.noBeans ? ' — sem feijão' : '') + (o.kind === 'lanche' ? ' (lanche)' : '');
+                        lines.push(`${i + 1}. ${o.name}${suf}`);
                     });
                 }
 
@@ -1897,7 +2112,9 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                     lines.push(`*${i + 1}. ${o.name}*${o.obs ? ` _(Obs: ${o.obs})_` : ''}`);
                 });
             } else {
-                lines.push(`📦 *Total: ${list.length} ${list.length === 1 ? 'marmita' : 'marmitas'}*`);
+                var lancheCount = list.filter(function(o){ return o.kind === 'lanche'; }).length;
+                var noBeansCount = list.filter(function(o){ return o.noBeans; }).length;
+                lines.push(`📦 *Total: ${list.length} ${list.length === 1 ? 'marmita' : 'marmitas'}*` + (lancheCount > 0 ? ` (${lancheCount} ${lancheCount === 1 ? 'lanche' : 'lanches'})` : ''));
                 lines.push(`------------------------------`);
                 lines.push(`📊 *RESUMO POR OPÇÃO:*`);
 
@@ -1913,6 +2130,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                         lines.push(`• ${qty}x ${dishName}`);
                     });
 
+                if (noBeansCount > 0) {
+                    lines.push(`• 🚫 Sem feijão: ${noBeansCount}x`);
+                }
+
                 lines.push(`------------------------------`);
                 lines.push(`📋 *LISTA DETALHADA (POR FUNCIONÁRIO):*`);
 
@@ -1920,17 +2141,29 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 list.forEach((o, i) => {
                     lines.push(``);
                     const sizeTag = o.size && o.size !== 'Padrão' ? ` [${o.size}]` : '';
-                    lines.push(`*${i + 1}. ${o.name}*${sizeTag}`);
-                    lines.push(`   🍽️ Prato: *${o.dish}*`);
-
-                    if (!o.sides || o.sides.length === 0) {
-                        lines.push(`   🥗 Acomp.: Sem acompanhamentos`);
-                    } else if (o.sides.length === allSides.length && allSides.length > 0) {
-                        lines.push(`   🥗 Acomp.: Completo (${o.sides.join(', ')})`);
+                    const nbSuf = o.noBeans ? ' — sem feijão' : '';
+                    lines.push(`*${i + 1}. ${o.name}${nbSuf}*${sizeTag}`);
+                    if (o.kind === 'lanche') {
+                        lines.push(`   🥪 Lanche`);
                     } else {
-                        const missing = allSides.filter(s => !o.sides.includes(s));
-                        const missingStr = missing.length > 0 ? ` *(Sem ${missing.join(', ')})*` : '';
-                        lines.push(`   🥗 Acomp.: ${o.sides.join(', ')}${missingStr}`);
+                        lines.push(`   🍽️ Prato: *${o.dish}*`);
+                    }
+
+                    if (o.kind !== 'lanche') {
+                        var shownSides = displaySides(o, meal);
+                        if (shownSides.length === 0) {
+                            lines.push(o.noBeans ? `   🥗 Acomp.: Sem feijão` : `   🥗 Acomp.: Sem acompanhamentos`);
+                        } else if (shownSides.length === allSides.length && allSides.length > 0) {
+                            lines.push(`   🥗 Acomp.: Completo (${shownSides.join(', ')})`);
+                        } else {
+                            const missing = allSides.filter(function(s){ return shownSides.indexOf(s) === -1 && !(o.noBeans && isFeijaoSide(s)); });
+                            const missingStr = missing.length > 0 ? ` *(Sem ${missing.join(', ')})*` : '';
+                            lines.push(`   🥗 Acomp.: ${shownSides.join(', ')}${missingStr}`);
+                        }
+                    }
+
+                    if (o.noBeans) {
+                        lines.push(`   🚫 Sem feijão`);
                     }
 
                     if (o.obs) {
@@ -2137,6 +2370,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           var m = housesDraft.peopleMeta[normName(stripLeadDash(name))];
           return (m && m.phone) || "";
         }
+        function draftNoBeansOf(name){
+          if(!housesDraft) return false;
+          var m = housesDraft.peopleMeta[normName(stripLeadDash(name))];
+          return !!(m && m.noBeans);
+        }
         function renderHousesEditor(){
           var wrap = document.getElementById("housesEditor");
           if(!wrap || !housesDraft) return;
@@ -2165,6 +2403,15 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
               + '<p class="text-[11px] text-slate-400">O telefone é do cadastro da pessoa: vale aqui e em qualquer lugar do sistema.</p>'
               + '</div>';
           }).join("") || '<p class="text-xs text-slate-400 italic">Nenhuma casa ainda. Crie a primeira abaixo.</p>';
+          var nb = document.getElementById("noBeansEditor");
+          if(nb){
+            nb.innerHTML = allEmployees().map(function(n){
+              var checked = draftNoBeansOf(n) ? " checked" : "";
+              return '<label class="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 cursor-pointer">'
+                + '<input type="checkbox" data-nobeans-for="' + escapeHtml(normName(n)) + '"' + checked + ' class="w-4 h-4 accent-amber-600">'
+                + '<span class="text-xs font-bold text-slate-700 truncate">' + escapeHtml(n) + '</span></label>';
+            }).join("") || '<p class="text-[11px] text-slate-400 italic">Ninguém cadastrado ainda.</p>';
+          }
         }
         function collectHousesFromEditor(){
           if(!housesDraft) return;
@@ -2187,7 +2434,15 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             if(!housesDraft.peopleMeta[key]) housesDraft.peopleMeta[key] = {};
             if(digits) housesDraft.peopleMeta[key].phone = digits;
             else delete housesDraft.peopleMeta[key].phone;
-            if(!housesDraft.peopleMeta[key].house && !housesDraft.peopleMeta[key].phone) delete housesDraft.peopleMeta[key];
+            if(!housesDraft.peopleMeta[key].house && !housesDraft.peopleMeta[key].phone && !housesDraft.peopleMeta[key].noBeans) delete housesDraft.peopleMeta[key];
+          });
+          // "Sem feijão" marcado no editor (vale para todo mundo, alojado ou não)
+          document.querySelectorAll('#noBeansEditor [data-nobeans-for]').forEach(function(inp){
+            var key = inp.getAttribute('data-nobeans-for');
+            if(!housesDraft.peopleMeta[key]) housesDraft.peopleMeta[key] = {};
+            if(inp.checked) housesDraft.peopleMeta[key].noBeans = true;
+            else delete housesDraft.peopleMeta[key].noBeans;
+            if(!housesDraft.peopleMeta[key].house && !housesDraft.peopleMeta[key].phone && !housesDraft.peopleMeta[key].noBeans) delete housesDraft.peopleMeta[key];
           });
         }
         function addHouse(){
@@ -2209,7 +2464,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           housesDraft.houses.splice(i, 1);
           Object.keys(housesDraft.peopleMeta).forEach(function(k){
             if(housesDraft.peopleMeta[k].house === h) delete housesDraft.peopleMeta[k].house;
-            if(housesDraft.peopleMeta[k] && !housesDraft.peopleMeta[k].house && !housesDraft.peopleMeta[k].phone) delete housesDraft.peopleMeta[k];
+            if(housesDraft.peopleMeta[k] && !housesDraft.peopleMeta[k].house && !housesDraft.peopleMeta[k].phone && !housesDraft.peopleMeta[k].noBeans) delete housesDraft.peopleMeta[k];
           });
           renderHousesEditor();
         }
@@ -2229,7 +2484,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           collectHousesFromEditor();
           var key = normName(personName);
           if(housesDraft.peopleMeta[key]) delete housesDraft.peopleMeta[key].house;
-          if(housesDraft.peopleMeta[key] && !housesDraft.peopleMeta[key].phone) delete housesDraft.peopleMeta[key];
+          if(housesDraft.peopleMeta[key] && !housesDraft.peopleMeta[key].phone && !housesDraft.peopleMeta[key].noBeans) delete housesDraft.peopleMeta[key];
           renderHousesEditor();
         }
         function saveHouses(){
@@ -2264,6 +2519,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 document.getElementById('editSidesInput').value = menu.sides.join('\n');
             }
 
+            // O botão de copiar o cardápio do almoço só existe no editor da janta.
+            var copyBtn = document.getElementById('copyLunchMenuBtn');
+            if(copyBtn) copyBtn.classList.toggle('hidden', meal !== 'janta');
+
             modal.classList.remove('hidden');
             modal.classList.add('flex');
         }
@@ -2276,6 +2535,12 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 
         function saveMenuConfig() {
             const meal = appState.activeMeal;
+
+            // Antes de salvar o almoço, guarda o cardápio antigo e vê se a
+            // janta estava vazia ou igual a ele (ou seja, acompanhando).
+            var oldLunchMenu = (meal === 'almoco' && appState.menus.almoco) ? JSON.parse(JSON.stringify(appState.menus.almoco)) : null;
+            var jantaWasEmpty = !(appState.menus.janta && (appState.menus.janta.dishes || []).length);
+            var jantaWasSynced = oldLunchMenu ? menusEqual(appState.menus.janta, oldLunchMenu) : false;
 
             if (meal === 'cafe') {
                 const desc = document.getElementById('editCafeDescInput').value.trim();
@@ -2301,10 +2566,21 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 selectedSides = new Set(sides);
             }
 
+            // O cardápio do almoço já sobe para a janta: se a janta estava
+            // vazia ou igual ao cardápio antigo do almoço (ainda sem um
+            // cardápio próprio), ela acompanha o almoço — pratos,
+            // acompanhamentos e foto. Se a janta já tem um cardápio próprio
+            // diferente, ela fica como está; quem quiser copiar usa o botão
+            // "Copiar cardápio do almoço" no editor da janta.
+            var copiedToDinner = false;
+            if (meal === 'almoco' && (jantaWasEmpty || jantaWasSynced)) {
+                copiedToDinner = copyLunchMenuToDinner();
+            }
+
             saveState();
             closeMenuModal();
             renderAll();
-            showToast('Cardápio atualizado com sucesso!', '✏️');
+            showToast(copiedToDinner ? 'Cardápio atualizado e copiado para a janta!' : (meal === 'almoco' ? 'Cardápio do almoço atualizado. A janta manteve o cardápio próprio dela.' : 'Cardápio atualizado com sucesso!'), copiedToDinner ? '📋' : '✏️');
         }
 
         function openClearConfirmModal() {
@@ -2335,7 +2611,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             // (o pedido duplicado não infla o relatório).
             var dupH = appState.history.some(function(h){ return h.meal === meal && h.date === appState.date && normName(h.name) === normName(o.name); });
             if(dupH) return;
-            appState.history.push({ id: o.id, name: o.name, dish: o.dish, sides: o.sides||[], size: o.size||"", obs: o.obs||"", meal: meal, date: appState.date, team: teamOf(o.name), house: houseOf(o.name), createdAt: o.createdAt || new Date().toISOString() });
+            appState.history.push({ id: o.id, name: o.name, dish: o.dish, sides: o.sides||[], size: o.size||"", obs: o.obs||"", meal: meal, date: appState.date, team: teamOf(o.name), house: (Object.prototype.hasOwnProperty.call(o, "house") ? (o.house || "") : houseOf(o.name)), kind: o.kind || "marmita", noBeans: !!o.noBeans, createdAt: o.createdAt || new Date().toISOString() });
             if(o.id) seen[o.id]=true;
           });
         }
@@ -2405,7 +2681,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           // Pedidos atuais (ainda não arquivados) também contam
           ["cafe","almoco","janta"].forEach(function(meal){
             (appState.orders[meal] || []).forEach(function(o){
-              if(!all.some(function(h){ return h.id === o.id; })) all.push({ id: o.id, name: o.name, dish: o.dish, meal: meal, date: appState.date, team: teamOf(o.name), createdAt: o.createdAt || "" });
+              if(!all.some(function(h){ return h.id === o.id; })) all.push({ id: o.id, name: o.name, dish: o.dish, meal: meal, date: appState.date, team: teamOf(o.name), house: (Object.prototype.hasOwnProperty.call(o, "house") ? (o.house || "") : houseOf(o.name)), kind: o.kind || "marmita", noBeans: !!o.noBeans, createdAt: o.createdAt || "" });
             });
           });
           return all.filter(function(o){ var d = parseBRDate(o.date); return d && d >= r.start && d <= r.end; });
@@ -2454,11 +2730,12 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             return;
           }
           var byDish = {}, byMeal = {}, byTeam = {}, byDay = {}, byHouse = {};
+          var noBeansCount = list.filter(function(o){ return o.noBeans; }).length;
           list.forEach(function(o){
             byDish[o.dish] = (byDish[o.dish]||0)+1;
             byMeal[o.meal] = (byMeal[o.meal]||0)+1;
             var tm = teamOf(o.name) || o.team || 'Sem equipe'; byTeam[tm] = (byTeam[tm]||0)+1;
-            var hs = houseOf(o.name) || 'Sem casa'; byHouse[hs] = (byHouse[hs]||0)+1;
+            var hs = entryHouse(o); byHouse[hs] = (byHouse[hs]||0)+1;
             byDay[o.date] = (byDay[o.date]||0)+1;
           });
           var prev = prevTotalsForRange(r.key);
@@ -2470,6 +2747,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
               ? '<div class="flex justify-between text-xs text-slate-600"><span>＋ Quantidades anteriores (antes do sistema)</span><b>'+prev.total+'</b></div>'
                 + '<div class="flex justify-between text-sm font-extrabold text-indigo-800"><span>Total geral</span><span>'+(list.length + prev.total)+'</span></div>'
               : '')
+            + (noBeansCount > 0 ? '<div class="flex justify-between text-xs text-amber-800"><span>🚫 Sem feijão</span><b>'+noBeansCount+'</b></div>' : '')
             + '<div><p class="text-xs font-bold text-slate-500 mt-2 mb-1">Por refeição</p>' + rows(Object.keys(byMeal).reduce(function(a,k){ a[mealNames[k]||k]=byMeal[k]; return a; }, {})) + '</div>'
             + '<div><p class="text-xs font-bold text-slate-500 mt-2 mb-1">Por prato</p>' + rows(byDish) + '</div>'
             + '<div><p class="text-xs font-bold text-slate-500 mt-2 mb-1">Por equipe</p>' + rows(byTeam) + '</div>'
@@ -2483,6 +2761,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             if(prev.janta) lines.push('- anteriores janta: ' + prev.janta);
             lines.push('Total geral (período + anteriores): ' + (list.length + prev.total));
           }
+          if(noBeansCount > 0) lines.push('Sem feijão: ' + noBeansCount);
           lines.push('', 'Por refeição:');
           Object.keys(byMeal).forEach(function(k){ lines.push('- ' + (mealNames[k]||k) + ': ' + byMeal[k]); });
           lines.push('', 'Por prato:');
@@ -2660,7 +2939,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         // LINK DE PEDIDO PARA A EQUIPE (página isolada, só cardápio + nomes)
         // =========================================================================
         var MK_WHATSAPP = "5511959387109";
-        var orderPayload = null, orderSelDish = "", orderSelSides = new Set();
+        var orderPayload = null, orderSelDish = "", orderSelSides = new Set(), orderSelKind = "marmita";
         function handleMenuPhoto(input){
           var f = input.files && input.files[0]; if(!f) return;
           var reader = new FileReader();
@@ -2701,7 +2980,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           var meal = appState.activeMeal;
           var menu = appState.menus[meal] || { dishes: [], sides: [] };
           var payload = { date: appState.date, meal: meal, dishes: menu.dishes || [], sides: menu.sides || [],
-            employees: allEmployees() || [], teams: appState.teams || [], photo: (appState.menuPhotos && appState.menuPhotos[meal]) || "", cafeDesc: (menu.cafeDesc || "") };
+            employees: allEmployees() || [], teams: appState.teams || [], photo: (appState.menuPhotos && appState.menuPhotos[meal]) || "", cafeDesc: (menu.cafeDesc || ""),
+            // Quem não quer feijão e a casa de cada um viajam no link, para a
+            // página de pedido já marcar "sem feijão" e a casa da pessoa.
+            noBeans: allEmployees().filter(function(n){ return noBeansOf(n); }),
+            houses: (function(){ var m = {}; allEmployees().forEach(function(n){ var h = houseOf(n); if(h) m[n] = h; }); return m; })() };
           var base = location.origin + location.pathname;
           return base + "?pedido=" + meal + "#m=" + encodeOrderPayload(payload);
         }
@@ -2738,7 +3021,56 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           var sides = document.getElementById("orderSides");
           sides.innerHTML = payload.sides.map(function(s){ return '<button type="button" data-v="'+escapeHtml(s)+'" onclick="orderToggleSide(this, this.dataset.v)" class="order-side text-left p-2 rounded-xl border border-slate-300 text-sm font-semibold">'+escapeHtml(s)+'</button>'; }).join("");
           if(payload.dishes && payload.dishes.length){ orderSelDish = payload.dishes[0]; }
+          orderSelKind = "marmita";
+          // Na janta a pessoa pode pedir lanche e escolher a casa; no almoço
+          // e na janta já vem marcado "sem feijão" para quem tem o marcador.
+          var kindRow = document.getElementById("orderKindRow");
+          var nbRow = document.getElementById("orderNoBeansRow");
+          var hsRow = document.getElementById("orderHouseRow");
+          if(kindRow) kindRow.classList.toggle("hidden", payload.meal !== "janta");
+          if(nbRow) nbRow.classList.toggle("hidden", payload.meal === "cafe");
+          if(hsRow) hsRow.classList.toggle("hidden", payload.meal !== "janta");
+          var hsSel = document.getElementById("orderHouseSelect");
+          if(hsSel){
+            var houses = [];
+            Object.keys(payload.houses || {}).forEach(function(n){ var h = payload.houses[n]; if(h && houses.indexOf(h) === -1) houses.push(h); });
+            hsSel.innerHTML = '<option value="">Sem casa</option>' + houses.map(function(h){ return '<option value="'+escapeHtml(h)+'">'+escapeHtml(h)+'</option>'; }).join("");
+          }
+          renderOrderKindUI();
           return true;
+        }
+        function renderOrderKindUI(){
+          var isJanta = orderPayload && orderPayload.meal === "janta";
+          var bM = document.getElementById("orderKindBtn-marmita"), bL = document.getElementById("orderKindBtn-lanche");
+          if(bM) bM.className = "flex-1 py-2.5 rounded-xl border text-sm font-extrabold cursor-pointer " + (orderSelKind === "lanche" ? "bg-slate-50 text-slate-700 border-slate-300" : "bg-orange-500 text-white border-orange-500");
+          if(bL) bL.className = "flex-1 py-2.5 rounded-xl border text-sm font-extrabold cursor-pointer " + (orderSelKind === "lanche" ? "bg-orange-500 text-white border-orange-500" : "bg-slate-50 text-slate-700 border-slate-300");
+          var dRow = document.getElementById("orderDishesRow"), sRow = document.getElementById("orderSidesRow");
+          var hide = isJanta && orderSelKind === "lanche";
+          if(dRow) dRow.classList.toggle("hidden", hide);
+          if(sRow) sRow.classList.toggle("hidden", hide);
+        }
+        function orderPickKind(kind){
+          orderSelKind = (kind === "lanche") ? "lanche" : "marmita";
+          if(orderSelKind === "lanche"){
+            orderSelDish = "LANCHE";
+            orderSelSides = new Set();
+            document.querySelectorAll(".order-dish").forEach(function(b){ b.classList.remove("bg-orange-500","text-white"); });
+            document.querySelectorAll(".order-side").forEach(function(b){ b.classList.remove("bg-orange-500","text-white"); });
+          } else {
+            orderSelDish = (orderPayload && orderPayload.dishes && orderPayload.dishes[0]) || "";
+            document.querySelectorAll(".order-dish").forEach(function(b){ b.classList.toggle("bg-orange-500", b.dataset.v === orderSelDish); b.classList.toggle("text-white", b.dataset.v === orderSelDish); });
+          }
+          renderOrderKindUI();
+        }
+        function orderNameChanged(){
+          if(!orderPayload) return;
+          var name = document.getElementById("orderNameSelect").value;
+          var nb = document.getElementById("orderNoBeansCheck");
+          if(nb) nb.checked = !!(orderPayload.noBeans && orderPayload.noBeans.indexOf(name) !== -1);
+          var hs = document.getElementById("orderHouseSelect");
+          if(hs && orderPayload.meal === "janta"){
+            hs.value = (orderPayload.houses && orderPayload.houses[name]) || "";
+          }
         }
         function orderTeamChanged(){
           var teams = (orderPayload.teams && orderPayload.teams.length) ? orderPayload.teams : [{ name: "Equipe", members: orderPayload.employees || [] }];
@@ -2805,7 +3137,9 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           if(btn){ btn.disabled = true; btn.textContent = "Enviando..."; }
           function unlockBtn(){ orderSubmitting = false; if(btn){ btn.disabled = false; btn.textContent = "Enviar meu pedido"; } }
           if(!orderAttemptId) orderAttemptId = "ord-pub-" + Date.now();
-          var order = { id: orderAttemptId, createdAt: new Date().toISOString(), name: name, dish: orderSelDish, sides: Array.from(orderSelSides), size: document.getElementById("orderSizeSelect").value, obs: document.getElementById("orderObsInput").value, meal: orderPayload.meal, date: orderPayload.date };
+          var isLanche = orderPayload.meal === "janta" && orderSelKind === "lanche";
+          var order = { id: orderAttemptId, createdAt: new Date().toISOString(), name: name, dish: isLanche ? "LANCHE" : orderSelDish, sides: isLanche ? [] : Array.from(orderSelSides), size: document.getElementById("orderSizeSelect").value, obs: document.getElementById("publicOrderObsInput").value, meal: orderPayload.meal, date: orderPayload.date, kind: isLanche ? "lanche" : "marmita", noBeans: !!(document.getElementById("orderNoBeansCheck") && document.getElementById("orderNoBeansCheck").checked) };
+          if(orderPayload.meal === "janta"){ var hsEl = document.getElementById("orderHouseSelect"); order.house = hsEl ? hsEl.value : ""; }
           var doneMsg = document.getElementById("orderDoneMsg");
           function confirmOrder(){
             markSentHere(order);
@@ -2880,13 +3214,20 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Seu nome</label>
-          <select id="orderNameSelect" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold"></select>
+          <select id="orderNameSelect" onchange="orderNameChanged()" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold"></select>
         </div>
-        <div>
+        <div id="orderKindRow" class="hidden">
+          <label class="block text-xs font-bold text-slate-700 mb-1">Tipo do pedido (janta)</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="orderKindBtn-marmita" onclick="orderPickKind('marmita')" class="flex-1 py-2.5 rounded-xl border text-sm font-extrabold cursor-pointer">🍱 Marmita</button>
+            <button type="button" id="orderKindBtn-lanche" onclick="orderPickKind('lanche')" class="flex-1 py-2.5 rounded-xl border text-sm font-extrabold cursor-pointer">🥪 Lanche</button>
+          </div>
+        </div>
+        <div id="orderDishesRow">
           <label class="block text-xs font-bold text-slate-700 mb-1">Prato principal</label>
           <div id="orderDishes" class="grid grid-cols-1 gap-2"></div>
         </div>
-        <div>
+        <div id="orderSidesRow">
           <label class="block text-xs font-bold text-slate-700 mb-1">Acompanhamentos</label>
           <div id="orderSides" class="grid grid-cols-2 gap-2"></div>
         </div>
@@ -2896,9 +3237,19 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             <option>Padrão</option><option>Grande</option><option>Pequena</option>
           </select>
         </div>
+        <div id="orderNoBeansRow" class="hidden">
+          <label class="flex items-center gap-2 p-3 rounded-xl border border-amber-200 bg-amber-50 cursor-pointer">
+            <input type="checkbox" id="orderNoBeansCheck" class="w-4 h-4 accent-amber-600">
+            <span class="text-xs font-bold text-amber-800">🚫 Sem feijão — não colocar feijão neste pedido</span>
+          </label>
+        </div>
+        <div id="orderHouseRow" class="hidden">
+          <label class="block text-xs font-bold text-slate-700 mb-1">🏠 Casa de entrega (janta)</label>
+          <select id="orderHouseSelect" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold"></select>
+        </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Observação (opcional)</label>
-          <input id="orderObsInput" type="text" placeholder="Ex.: sem cebola" class="w-full p-3 rounded-xl border border-slate-300 text-sm">
+          <input id="publicOrderObsInput" type="text" placeholder="Ex.: sem cebola" class="w-full p-3 rounded-xl border border-slate-300 text-sm">
         </div>
         <button id="orderSubmitBtn" onclick="submitPublicOrder()" class="w-full py-3 rounded-xl bg-orange-500 text-white font-extrabold shadow">Enviar meu pedido</button>
         <p id="orderDoneMsg" class="hidden text-center text-sm font-bold text-green-700">Pedido enviado! Obrigado.</p>
