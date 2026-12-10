@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0f172a">
+    <meta name="color-scheme" content="light">
     <link rel="apple-touch-icon" href="icon-180.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <title>Organizador de Refeições - Equipe Operacional</title>
@@ -13,6 +14,12 @@
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
+        /* Tema fixo CLARO: sem isto, o celular no modo escuro escurece a
+           página sozinho (force-dark) e os campos sem fundo explícito ficam
+           com texto escuro sobre fundo escuro — o texto "some". */
+        :root { color-scheme: light; }
+        input, select, textarea, button { color-scheme: light; }
+        input::placeholder, textarea::placeholder { color: #94a3b8; opacity: 1; }
         body {
             font-family: 'Inter', sans-serif;
             background-color: #f8fafc;
@@ -280,7 +287,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 
             <div class="flex flex-wrap items-center gap-2">
                 <div class="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 px-3 py-1.5 rounded-xl">
-                    <span class="text-xs text-slate-400 font-medium">📅 Data:</span>
+                    <span class="text-xs text-slate-300 font-medium">📅 Data:</span>
                     <input type="text" id="menuDateInput" value="24/11/2026"
                         class="bg-transparent text-xs sm:text-sm font-bold text-amber-400 w-24 focus:outline-none text-center"
                         onchange="updateDateAndRender()">
@@ -355,8 +362,8 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                     <div class="relative flex-1">
                         <input type="text" id="employeeSearchInput" oninput="renderEmployeeSelectorGrid()"
                             placeholder="Buscar nome do funcionário..."
-                            class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 focus:border-orange-500 focus:ring-2 focus:ring-orange-100 outline-none">
-                        <span class="absolute left-3 top-2.5 text-slate-400 text-sm">🔍</span>
+                            class="bg-white text-slate-800 w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 focus:border-orange-500 focus:ring-2 focus:ring-orange-100 outline-none">
+                        <span class="absolute left-3 top-2.5 text-slate-500 text-sm">🔍</span>
                     </div>
                     <select id="employeeFilterSelect" onchange="renderEmployeeSelectorGrid()"
                         class="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 text-slate-700 outline-none">
@@ -444,7 +451,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                             <label class="block text-xs font-bold text-slate-700 mb-1">Nome do Funcionário *</label>
                             <input type="text" id="employeeNameInput" required onchange="applyPersonDefaultsToForm()"
                                 placeholder="Selecione acima ou digite..."
-                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-orange-500 focus:ring-2 focus:ring-orange-100 text-sm font-semibold outline-none">
+                                class="bg-white text-slate-800 w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-orange-500 focus:ring-2 focus:ring-orange-100 text-sm font-semibold outline-none">
                         </div>
 
                         <div id="sizeFieldContainer">
@@ -467,7 +474,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                             <button type="button" id="kindBtn-lanche" onclick="selectOrderKind('lanche')"
                                 class="py-2.5 rounded-xl border text-sm font-extrabold transition cursor-pointer">🥪 Lanche</button>
                         </div>
-                        <p class="text-[11px] text-slate-400 mt-1">À noite, quem preferir pode pedir lanche em vez da marmita.</p>
+                        <p class="text-[11px] text-slate-500 mt-1">À noite, quem preferir pode pedir lanche em vez da marmita.</p>
                     </div>
 
                     <div id="orderHouseContainer" class="hidden">
@@ -475,7 +482,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                         <select id="orderHouseSelect"
                             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-orange-500 text-sm font-semibold bg-white outline-none">
                         </select>
-                        <p class="text-[11px] text-slate-400 mt-1">Já vem com a casa cadastrada da pessoa — troque aqui se for entregar em outra casa.</p>
+                        <p class="text-[11px] text-slate-500 mt-1">Já vem com a casa cadastrada da pessoa — troque aqui se for entregar em outra casa.</p>
                     </div>
 
                     <!-- Opções de Prato Principal (Almoço e Janta) -->
@@ -490,7 +497,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                             <label class="block text-xs font-bold text-slate-700">Acompanhamentos Inclusos</label>
                             <div class="flex gap-2">
                                 <button type="button" onclick="toggleAllSides(true)" class="text-[11px] font-bold text-orange-600 hover:underline cursor-pointer">Marcar todos</button>
-                                <span class="text-slate-300">|</span>
+                                <span class="text-slate-400">|</span>
                                 <button type="button" onclick="toggleAllSides(false)" class="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer">Sem acomp.</button>
                             </div>
                         </div>
@@ -510,7 +517,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                         <label class="block text-xs font-bold text-slate-700 mb-1">Observação (Opcional)</label>
                         <input type="text" id="orderObsInput"
                             placeholder="Ex: Sem cebola, pouco arroz, carne bem passada..."
-                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-orange-500 text-sm outline-none">
+                            class="bg-white text-slate-800 w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-orange-500 text-sm outline-none">
                     </div>
 
                     <!-- Botões do Formulário -->
@@ -569,7 +576,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 </div>
 
                 <div id="summaryContainer" class="space-y-2 text-sm">
-                    <p class="text-xs text-slate-400 italic">Nenhum pedido registrado nesta refeição ainda.</p>
+                    <p class="text-xs text-slate-500 italic">Nenhum pedido registrado nesta refeição ainda.</p>
                 </div>
             </section>
 
@@ -661,7 +668,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                         <span>💾</span><span>Salvar relatório no Drive</span>
                     </button>
                 </div>
-                <p id="reportDriveStatus" class="text-[11px] text-slate-400 mt-2"></p>
+                <p id="reportDriveStatus" class="text-[11px] text-slate-500 mt-2"></p>
 
                 <div class="mt-4 pt-3 border-t border-slate-200">
                     <p class="text-xs font-extrabold text-slate-700">⚙️ Quantidades anteriores (antes do sistema)</p>
@@ -669,15 +676,15 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                     <div class="grid grid-cols-3 gap-2 mt-2">
                         <label class="block">
                             <span class="text-[11px] font-bold text-slate-600">☕ Café</span>
-                            <input id="prev-cafe-input" type="number" min="0" step="1" onchange="savePrevTotals()" class="w-full mt-0.5 p-2 rounded-xl border border-slate-300 text-sm font-bold outline-none">
+                            <input id="prev-cafe-input" type="number" min="0" step="1" onchange="savePrevTotals()" class="bg-white text-slate-800 w-full mt-0.5 p-2 rounded-xl border border-slate-300 text-sm font-bold outline-none">
                         </label>
                         <label class="block">
                             <span class="text-[11px] font-bold text-slate-600">🍱 Almoço</span>
-                            <input id="prev-almoco-input" type="number" min="0" step="1" onchange="savePrevTotals()" class="w-full mt-0.5 p-2 rounded-xl border border-slate-300 text-sm font-bold outline-none">
+                            <input id="prev-almoco-input" type="number" min="0" step="1" onchange="savePrevTotals()" class="bg-white text-slate-800 w-full mt-0.5 p-2 rounded-xl border border-slate-300 text-sm font-bold outline-none">
                         </label>
                         <label class="block">
                             <span class="text-[11px] font-bold text-slate-600">🌙 Janta</span>
-                            <input id="prev-janta-input" type="number" min="0" step="1" onchange="savePrevTotals()" class="w-full mt-0.5 p-2 rounded-xl border border-slate-300 text-sm font-bold outline-none">
+                            <input id="prev-janta-input" type="number" min="0" step="1" onchange="savePrevTotals()" class="bg-white text-slate-800 w-full mt-0.5 p-2 rounded-xl border border-slate-300 text-sm font-bold outline-none">
                         </label>
                     </div>
                 </div>
@@ -689,19 +696,19 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
     <!-- Sincronização (discreta, no rodapé): o aplicativo continua
          sincronizando pelo Google Drive/Apps Script — só o aviso do topo saiu. -->
     <div id="driveBar" class="max-w-7xl mx-auto px-4 pb-4 text-center">
-      <span id="driveStatus" class="text-[11px] text-slate-400"></span>
+      <span id="driveStatus" class="text-[11px] text-slate-500"></span>
       <span class="inline-flex gap-3 ml-1">
-        <button onclick="driveConnect()" class="text-[11px] font-bold text-slate-400 hover:text-slate-600 underline cursor-pointer">Conectar ao Google Drive</button>
-        <button onclick="driveSyncNow()" class="text-[11px] font-bold text-slate-400 hover:text-slate-600 underline cursor-pointer">Sincronizar agora</button>
+        <button onclick="driveConnect()" class="text-[11px] font-bold text-slate-500 hover:text-slate-600 underline cursor-pointer">Conectar ao Google Drive</button>
+        <button onclick="driveSyncNow()" class="text-[11px] font-bold text-slate-500 hover:text-slate-600 underline cursor-pointer">Sincronizar agora</button>
       </span>
     </div>
 
     <!-- Sincronização com o banco de dados (Supabase): roda em paralelo
          com o Google Drive, que continua como reserva até testar. -->
     <div id="refSbBar" class="max-w-7xl mx-auto px-4 pb-4 text-center">
-      <span id="refSbStatus" class="text-[11px] text-slate-400"></span>
+      <span id="refSbStatus" class="text-[11px] text-slate-500"></span>
       <span class="inline-flex gap-3 ml-1">
-        <button id="btnRefSbSyncNow" type="button" class="text-[11px] font-bold text-slate-400 hover:text-slate-600 underline cursor-pointer">Sincronizar agora</button>
+        <button id="btnRefSbSyncNow" type="button" class="text-[11px] font-bold text-slate-500 hover:text-slate-600 underline cursor-pointer">Sincronizar agora</button>
       </span>
     </div>
 
@@ -710,7 +717,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 space-y-4">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 class="text-base font-extrabold text-slate-800">👥 Lista Fixa de Funcionários</h3>
-                <button type="button" onclick="closeEmployeesModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">✕</button>
+                <button type="button" onclick="closeEmployeesModal()" class="text-slate-500 hover:text-slate-600 text-lg font-bold cursor-pointer">✕</button>
             </div>
 
             <p class="text-xs text-slate-500">
@@ -721,12 +728,12 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 
             <div class="flex gap-2">
                 <input id="newTeamNameInput" type="text" placeholder="Nome do novo encarregado (ex.: Carlos)"
-                    class="flex-1 p-2.5 rounded-xl border border-slate-300 text-sm font-semibold outline-none">
+                    class="bg-white text-slate-800 flex-1 p-2.5 rounded-xl border border-slate-300 text-sm font-semibold outline-none">
                 <button type="button" onclick="addTeam()"
                     class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer">+ Adicionar equipe</button>
             </div>
 
-            <textarea id="editEmployeesListInput" rows="12" class="hidden"></textarea>
+            <textarea id="editEmployeesListInput" rows="12" class="bg-white text-slate-800 hidden"></textarea>
 
             <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
                 <button type="button" onclick="restoreDefaultEmployees()"
@@ -753,7 +760,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 space-y-4">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 class="text-base font-extrabold text-slate-800">🏠 Casas — pessoal alojado</h3>
-                <button type="button" onclick="closeHousesModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">✕</button>
+                <button type="button" onclick="closeHousesModal()" class="text-slate-500 hover:text-slate-600 text-lg font-bold cursor-pointer">✕</button>
             </div>
 
             <p class="text-xs text-slate-500">
@@ -770,7 +777,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 
             <div class="flex gap-2">
                 <input id="newHouseNameInput" type="text" placeholder="Nome da nova casa (ex.: Casa 30)"
-                    class="flex-1 p-2.5 rounded-xl border border-slate-300 text-sm font-semibold outline-none">
+                    class="bg-white text-slate-800 flex-1 p-2.5 rounded-xl border border-slate-300 text-sm font-semibold outline-none">
                 <button type="button" onclick="addHouse()"
                     class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer">+ Adicionar casa</button>
             </div>
@@ -793,7 +800,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 space-y-4">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 id="menuModalTitle" class="text-base font-extrabold text-slate-800">✏️ Editar Cardápio</h3>
-                <button type="button" onclick="closeMenuModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">✕</button>
+                <button type="button" onclick="closeMenuModal()" class="text-slate-500 hover:text-slate-600 text-lg font-bold cursor-pointer">✕</button>
             </div>
 
             <!-- Campos específicos para Café da Manhã -->
@@ -801,7 +808,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Descrição do Kit Padrão do Café da Manhã</label>
                     <input type="text" id="editCafeDescInput"
-                        class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold focus:border-orange-500 outline-none">
+                        class="bg-white text-slate-800 w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold focus:border-orange-500 outline-none">
                 </div>
             </div>
 
@@ -809,7 +816,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             <div class="space-y-2">
                 <label class="block text-xs font-bold text-slate-700">Foto do cardápio (JPEG que chega no celular)</label>
                 <input type="file" id="menuPhotoInput" accept="image/*" onchange="handleMenuPhoto(this)"
-                    class="w-full p-2 rounded-xl border border-slate-300 text-sm">
+                    class="bg-white text-slate-800 w-full p-2 rounded-xl border border-slate-300 text-sm">
                 <img id="menuPhotoPreview" class="w-full rounded-xl hidden" alt="Foto do cardápio">
                 <button type="button" onclick="removeMenuPhoto()" class="text-xs font-bold text-red-600">Remover foto do cardápio</button>
             </div>
@@ -819,13 +826,13 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Pratos Principais (um por linha)</label>
                     <textarea id="editDishesInput" rows="6"
-                        class="w-full p-3 rounded-xl border border-slate-300 text-sm font-medium focus:border-orange-500 outline-none"></textarea>
+                        class="bg-white text-slate-800 w-full p-3 rounded-xl border border-slate-300 text-sm font-medium focus:border-orange-500 outline-none"></textarea>
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Acompanhamentos (um por linha)</label>
                     <textarea id="editSidesInput" rows="4"
-                        class="w-full p-3 rounded-xl border border-slate-300 text-sm font-medium focus:border-orange-500 outline-none"></textarea>
+                        class="bg-white text-slate-800 w-full p-3 rounded-xl border border-slate-300 text-sm font-medium focus:border-orange-500 outline-none"></textarea>
                 </div>
             </div>
 
@@ -876,7 +883,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 class="text-base font-extrabold text-slate-800">📲 Usar como Aplicativo Local</h3>
-                <button type="button" onclick="closeInstallModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">✕</button>
+                <button type="button" onclick="closeInstallModal()" class="text-slate-500 hover:text-slate-600 text-lg font-bold cursor-pointer">✕</button>
             </div>
 
             <div class="space-y-3 text-xs text-slate-600 leading-relaxed">
@@ -1422,7 +1429,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 badge.textContent = count;
 
                 if (m === appState.activeMeal) {
-                    btn.className = 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 cursor-pointer bg-orange-500 text-white shadow-md';
+                    btn.className = 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 cursor-pointer bg-orange-600 text-white shadow-md';
                     badge.className = 'px-2 py-0.5 rounded-full text-[11px] bg-white/25 text-white font-extrabold';
                 } else {
                     btn.className = 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 cursor-pointer bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white';
@@ -1544,7 +1551,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             });
 
             if (filtered.length === 0) {
-                grid.innerHTML = `<div class="col-span-full text-center py-4 text-xs text-slate-400">Nenhum funcionário encontrado com este filtro.</div>`;
+                grid.innerHTML = `<div class="col-span-full text-center py-4 text-xs text-slate-500">Nenhum funcionário encontrado com este filtro.</div>`;
                 return;
             }
 
@@ -1904,8 +1911,8 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             totalBadge.textContent = `${list.length} ${list.length === 1 ? 'pedido' : 'pedidos'}`;
 
             if (list.length === 0) {
-                summaryContainer.innerHTML = `<p class="text-xs text-slate-400 italic">Nenhum pedido registrado nesta refeição ainda.</p>`;
-                ordersContainer.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">Nenhum pedido lançado ainda. Selecione um funcionário à esquerda para começar.</div>`;
+                summaryContainer.innerHTML = `<p class="text-xs text-slate-500 italic">Nenhum pedido registrado nesta refeição ainda.</p>`;
+                ordersContainer.innerHTML = `<div class="text-center py-8 text-xs text-slate-500">Nenhum pedido lançado ainda. Selecione um funcionário à esquerda para começar.</div>`;
                 return;
             }
 
@@ -2232,10 +2239,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             return '<div class="border border-slate-200 rounded-xl p-3 space-y-2">'
               + '<div class="flex items-center gap-2">'
               + '<span class="text-sm">👷</span>'
-              + '<input data-team-name="'+i+'" value="'+escapeHtml(tm.name)+'" onchange="renameTeam('+i+', this.value)" class="flex-1 p-2 rounded-lg border border-slate-300 text-sm font-extrabold outline-none" placeholder="Nome do encarregado">'
+              + '<input data-team-name="'+i+'" value="'+escapeHtml(tm.name)+'" onchange="renameTeam('+i+', this.value)" class="bg-white text-slate-800 flex-1 p-2 rounded-lg border border-slate-300 text-sm font-extrabold outline-none" placeholder="Nome do encarregado">'
               + '<button type="button" onclick="removeTeam('+i+')" class="text-red-600 text-xs font-bold px-2">Excluir</button>'
               + '</div>'
-              + '<textarea data-team-members="'+i+'" rows="4" class="w-full p-2.5 rounded-xl border border-slate-300 text-sm font-medium outline-none custom-scrollbar" placeholder="Um funcionário por linha">'+escapeHtml((tm.members||[]).join('\n'))+'</textarea>'
+              + '<textarea data-team-members="'+i+'" rows="4" class="bg-white text-slate-800 w-full p-2.5 rounded-xl border border-slate-300 text-sm font-medium outline-none custom-scrollbar" placeholder="Um funcionário por linha">'+escapeHtml((tm.members||[]).join('\n'))+'</textarea>'
               + '</div>';
           }).join('');
         }
@@ -2340,7 +2347,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           ensureHouses();
           var html = "";
           if(!appState.houses.length){
-            html = '<p class="text-xs text-slate-400 italic">Nenhuma casa cadastrada ainda. Toque em "Gerenciar casas" para criar a Casa 100, a Casa 25 ou outra.</p>';
+            html = '<p class="text-xs text-slate-500 italic">Nenhuma casa cadastrada ainda. Toque em "Gerenciar casas" para criar a Casa 100, a Casa 25 ou outra.</p>';
           } else {
             html = appState.houses.map(function(h){
               var members = allEmployees().filter(function(n){ return houseOf(n) === h; });
@@ -2352,7 +2359,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                     ? '<button type="button" onclick="sendMenuLinkTo(\'' + escapeJsString(n) + '\')" title="Enviar cardápio no WhatsApp de ' + escapeHtml(n) + '" class="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold cursor-pointer">📲 Enviar cardápio</button>'
                     : '<button type="button" onclick="openHousesModal()" title="Cadastrar o número de ' + escapeHtml(n) + '" class="px-2 py-1 rounded-lg bg-slate-200 text-slate-600 text-[11px] font-bold cursor-pointer">＋ nº WhatsApp</button>')
                   + '</div>';
-              }).join("") : '<p class="text-[11px] text-slate-400 italic px-1">Ninguém alojado aqui ainda.</p>';
+              }).join("") : '<p class="text-[11px] text-slate-500 italic px-1">Ninguém alojado aqui ainda.</p>';
               return '<div class="border border-slate-200 rounded-xl p-3 space-y-2">'
                 + '<div class="flex items-center justify-between"><span class="text-sm font-extrabold text-slate-800">🏠 ' + escapeHtml(h) + '</span><span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-extrabold">' + members.length + ' ' + (members.length === 1 ? 'pessoa' : 'pessoas') + '</span></div>'
                 + rows
@@ -2398,10 +2405,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             var memberRows = members.length ? members.map(function(n){
               return '<div class="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70">'
                 + '<span class="flex-1 text-xs font-bold text-slate-700 truncate">' + escapeHtml(n) + '</span>'
-                + '<input data-phone-for="' + escapeHtml(normName(n)) + '" value="' + escapeHtml(draftPhoneOf(n)) + '" placeholder="(11) 99999-9999" inputmode="tel" class="w-36 p-1.5 rounded-lg border border-slate-300 text-xs outline-none">'
+                + '<input data-phone-for="' + escapeHtml(normName(n)) + '" value="' + escapeHtml(draftPhoneOf(n)) + '" placeholder="(11) 99999-9999" inputmode="tel" class="bg-white text-slate-800 w-36 p-1.5 rounded-lg border border-slate-300 text-xs outline-none">'
                 + '<button type="button" onclick="removePersonFromHouse(' + i + ', \'' + escapeJsString(n) + '\')" title="Tirar desta casa" class="text-rose-600 text-xs font-bold px-1 cursor-pointer">✕</button>'
                 + '</div>';
-            }).join("") : '<p class="text-[11px] text-slate-400 italic">Ninguém alojado aqui ainda.</p>';
+            }).join("") : '<p class="text-[11px] text-slate-500 italic">Ninguém alojado aqui ainda.</p>';
             var options = allEmployees().map(function(n){
               var cur = draftHouseOf(n);
               return '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + (cur ? ' (' + escapeHtml(cur) + ')' : '') + '</option>';
@@ -2409,15 +2416,15 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             return '<div class="border border-slate-200 rounded-xl p-3 space-y-2">'
               + '<div class="flex items-center gap-2">'
               + '<span class="text-sm">🏠</span>'
-              + '<input data-house-name="' + i + '" value="' + escapeHtml(h) + '" onchange="renameHouse(' + i + ', this.value)" class="flex-1 p-2 rounded-lg border border-slate-300 text-sm font-extrabold outline-none">'
+              + '<input data-house-name="' + i + '" value="' + escapeHtml(h) + '" onchange="renameHouse(' + i + ', this.value)" class="bg-white text-slate-800 flex-1 p-2 rounded-lg border border-slate-300 text-sm font-extrabold outline-none">'
               + '<button type="button" onclick="removeHouse(' + i + ')" class="text-red-600 text-xs font-bold px-2 cursor-pointer">Excluir</button>'
               + '</div>'
               + '<div class="space-y-1.5">' + memberRows + '</div>'
               + '<select data-add-to-house="' + i + '" onchange="addPersonToHouse(' + i + ', this.value)" class="w-full p-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white outline-none">'
               + '<option value="">＋ Adicionar pessoa a ' + escapeHtml(h) + '...</option>' + options + '</select>'
-              + '<p class="text-[11px] text-slate-400">O telefone é do cadastro da pessoa: vale aqui e em qualquer lugar do sistema.</p>'
+              + '<p class="text-[11px] text-slate-500">O telefone é do cadastro da pessoa: vale aqui e em qualquer lugar do sistema.</p>'
               + '</div>';
-          }).join("") || '<p class="text-xs text-slate-400 italic">Nenhuma casa ainda. Crie a primeira abaixo.</p>';
+          }).join("") || '<p class="text-xs text-slate-500 italic">Nenhuma casa ainda. Crie a primeira abaixo.</p>';
           var nb = document.getElementById("noBeansEditor");
           if(nb){
             nb.innerHTML = allEmployees().map(function(n){
@@ -2425,7 +2432,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
               return '<label class="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 cursor-pointer">'
                 + '<input type="checkbox" data-nobeans-for="' + escapeHtml(normName(n)) + '"' + checked + ' class="w-4 h-4 accent-amber-600">'
                 + '<span class="text-xs font-bold text-slate-700 truncate">' + escapeHtml(n) + '</span></label>';
-            }).join("") || '<p class="text-[11px] text-slate-400 italic">Ninguém cadastrado ainda.</p>';
+            }).join("") || '<p class="text-[11px] text-slate-500 italic">Ninguém cadastrado ainda.</p>';
           }
         }
         function collectHousesFromEditor(){
@@ -2749,7 +2756,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           });
           var box = document.getElementById('periodReportContainer');
           if(!list.length){
-            box.innerHTML = '<p class="text-xs text-slate-400 italic">Nenhum pedido neste período ainda.</p>';
+            box.innerHTML = '<p class="text-xs text-slate-500 italic">Nenhum pedido neste período ainda.</p>';
             document.getElementById('periodReportText').value = 'Relatório ' + r.label + '\nNenhum pedido neste período.';
             return;
           }
@@ -3041,9 +3048,9 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           var sel = document.getElementById("orderNameSelect");
           sel.innerHTML = '<option value="">Selecione seu nome...</option>' + (teams[0].members||[]).map(function(n){ return '<option value="'+escapeHtml(n)+'">'+escapeHtml(n)+'</option>'; }).join("");
           var dishes = document.getElementById("orderDishes");
-          dishes.innerHTML = payload.dishes.map(function(d){ return '<button type="button" data-v="'+escapeHtml(d)+'" onclick="orderPickDish(this, this.dataset.v)" class="order-dish text-left p-3 rounded-xl border border-slate-300 text-sm font-bold">'+escapeHtml(d)+'</button>'; }).join("") || "<p class='text-sm text-slate-500'>Cardápio em breve.</p>";
+          dishes.innerHTML = payload.dishes.map(function(d){ return '<button type="button" data-v="'+escapeHtml(d)+'" onclick="orderPickDish(this, this.dataset.v)" class="order-dish text-left p-3 rounded-xl border border-slate-300 text-sm font-bold bg-white text-slate-800">'+escapeHtml(d)+'</button>'; }).join("") || "<p class='text-sm text-slate-500'>Cardápio em breve.</p>";
           var sides = document.getElementById("orderSides");
-          sides.innerHTML = payload.sides.map(function(s){ return '<button type="button" data-v="'+escapeHtml(s)+'" onclick="orderToggleSide(this, this.dataset.v)" class="order-side text-left p-2 rounded-xl border border-slate-300 text-sm font-semibold">'+escapeHtml(s)+'</button>'; }).join("");
+          sides.innerHTML = payload.sides.map(function(s){ return '<button type="button" data-v="'+escapeHtml(s)+'" onclick="orderToggleSide(this, this.dataset.v)" class="order-side text-left p-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white text-slate-800">'+escapeHtml(s)+'</button>'; }).join("");
           if(payload.dishes && payload.dishes.length){ orderSelDish = payload.dishes[0]; }
           orderSelKind = "marmita";
           // Na janta a pessoa pode pedir lanche e escolher a casa; no almoço
@@ -3054,7 +3061,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           if(kindRow) kindRow.classList.toggle("hidden", payload.meal !== "janta");
           if(nbRow) nbRow.classList.toggle("hidden", payload.meal === "cafe");
           if(hsRow) hsRow.classList.toggle("hidden", payload.meal !== "janta");
-          var hsSel = document.getElementById("orderHouseSelect");
+          var hsSel = document.getElementById("orderHouseSelectPublic");
           if(hsSel){
             var houses = [];
             Object.keys(payload.houses || {}).forEach(function(n){ var h = payload.houses[n]; if(h && houses.indexOf(h) === -1) houses.push(h); });
@@ -3066,8 +3073,8 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         function renderOrderKindUI(){
           var isJanta = orderPayload && orderPayload.meal === "janta";
           var bM = document.getElementById("orderKindBtn-marmita"), bL = document.getElementById("orderKindBtn-lanche");
-          if(bM) bM.className = "flex-1 py-2.5 rounded-xl border text-sm font-extrabold cursor-pointer " + (orderSelKind === "lanche" ? "bg-slate-50 text-slate-700 border-slate-300" : "bg-orange-500 text-white border-orange-500");
-          if(bL) bL.className = "flex-1 py-2.5 rounded-xl border text-sm font-extrabold cursor-pointer " + (orderSelKind === "lanche" ? "bg-orange-500 text-white border-orange-500" : "bg-slate-50 text-slate-700 border-slate-300");
+          if(bM) bM.className = "flex-1 py-2.5 rounded-xl border text-sm font-extrabold cursor-pointer " + (orderSelKind === "lanche" ? "bg-slate-50 text-slate-700 border-slate-300" : "bg-orange-600 text-white border-orange-600");
+          if(bL) bL.className = "flex-1 py-2.5 rounded-xl border text-sm font-extrabold cursor-pointer " + (orderSelKind === "lanche" ? "bg-orange-600 text-white border-orange-600" : "bg-slate-50 text-slate-700 border-slate-300");
           var dRow = document.getElementById("orderDishesRow"), sRow = document.getElementById("orderSidesRow");
           var hide = isJanta && orderSelKind === "lanche";
           if(dRow) dRow.classList.toggle("hidden", hide);
@@ -3078,11 +3085,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           if(orderSelKind === "lanche"){
             orderSelDish = "LANCHE";
             orderSelSides = new Set();
-            document.querySelectorAll(".order-dish").forEach(function(b){ b.classList.remove("bg-orange-500","text-white"); });
-            document.querySelectorAll(".order-side").forEach(function(b){ b.classList.remove("bg-orange-500","text-white"); });
+            document.querySelectorAll(".order-dish").forEach(function(b){ b.classList.remove("bg-orange-600","text-white"); });
+            document.querySelectorAll(".order-side").forEach(function(b){ b.classList.remove("bg-orange-600","text-white"); });
           } else {
             orderSelDish = (orderPayload && orderPayload.dishes && orderPayload.dishes[0]) || "";
-            document.querySelectorAll(".order-dish").forEach(function(b){ b.classList.toggle("bg-orange-500", b.dataset.v === orderSelDish); b.classList.toggle("text-white", b.dataset.v === orderSelDish); });
+            document.querySelectorAll(".order-dish").forEach(function(b){ b.classList.toggle("bg-orange-600", b.dataset.v === orderSelDish); b.classList.toggle("text-white", b.dataset.v === orderSelDish); });
           }
           renderOrderKindUI();
         }
@@ -3091,7 +3098,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           var name = document.getElementById("orderNameSelect").value;
           var nb = document.getElementById("orderNoBeansCheck");
           if(nb) nb.checked = !!(orderPayload.noBeans && orderPayload.noBeans.indexOf(name) !== -1);
-          var hs = document.getElementById("orderHouseSelect");
+          var hs = document.getElementById("orderHouseSelectPublic");
           if(hs && orderPayload.meal === "janta"){
             hs.value = (orderPayload.houses && orderPayload.houses[name]) || "";
           }
@@ -3105,12 +3112,12 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         }
         function orderPickDish(btn, dish){
           orderSelDish = dish;
-          document.querySelectorAll(".order-dish").forEach(function(b){ b.classList.remove("bg-orange-500","text-white"); });
-          btn.classList.add("bg-orange-500","text-white");
+          document.querySelectorAll(".order-dish").forEach(function(b){ b.classList.remove("bg-orange-600","text-white"); });
+          btn.classList.add("bg-orange-600","text-white");
         }
         function orderToggleSide(btn, side){
-          if(orderSelSides.has(side)){ orderSelSides.delete(side); btn.classList.remove("bg-orange-500","text-white"); }
-          else { orderSelSides.add(side); btn.classList.add("bg-orange-500","text-white"); }
+          if(orderSelSides.has(side)){ orderSelSides.delete(side); btn.classList.remove("bg-orange-600","text-white"); }
+          else { orderSelSides.add(side); btn.classList.add("bg-orange-600","text-white"); }
         }
         // --- Proteção contra pedido duplicado na página do link ---
         // Regra: um pedido por pessoa, por refeição e por dia. Se a pessoa já
@@ -3163,7 +3170,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           if(!orderAttemptId) orderAttemptId = "ord-pub-" + Date.now();
           var isLanche = orderPayload.meal === "janta" && orderSelKind === "lanche";
           var order = { id: orderAttemptId, createdAt: new Date().toISOString(), name: name, dish: isLanche ? "LANCHE" : orderSelDish, sides: isLanche ? [] : Array.from(orderSelSides), size: document.getElementById("orderSizeSelect").value, obs: document.getElementById("publicOrderObsInput").value, meal: orderPayload.meal, date: orderPayload.date, kind: isLanche ? "lanche" : "marmita", noBeans: !!(document.getElementById("orderNoBeansCheck") && document.getElementById("orderNoBeansCheck").checked) };
-          if(orderPayload.meal === "janta"){ var hsEl = document.getElementById("orderHouseSelect"); order.house = hsEl ? hsEl.value : ""; }
+          if(orderPayload.meal === "janta"){ var hsEl = document.getElementById("orderHouseSelectPublic"); order.house = hsEl ? hsEl.value : ""; }
           var doneMsg = document.getElementById("orderDoneMsg");
           function confirmOrder(){
             markSentHere(order);
@@ -3999,11 +4006,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         <img id="orderMenuPhoto" class="w-full rounded-xl hidden" alt="Cardápio do dia">
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Sua equipe</label>
-          <select id="orderTeamSelect" onchange="orderTeamChanged()" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold"></select>
+          <select id="orderTeamSelect" onchange="orderTeamChanged()" class="bg-white text-slate-800 w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold"></select>
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Seu nome</label>
-          <select id="orderNameSelect" onchange="orderNameChanged()" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold"></select>
+          <select id="orderNameSelect" onchange="orderNameChanged()" class="bg-white text-slate-800 w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold"></select>
         </div>
         <div id="orderKindRow" class="hidden">
           <label class="block text-xs font-bold text-slate-700 mb-1">Tipo do pedido (janta)</label>
@@ -4022,7 +4029,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Tamanho</label>
-          <select id="orderSizeSelect" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold">
+          <select id="orderSizeSelect" class="bg-white text-slate-800 w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold">
             <option>Padrão</option><option>Grande</option><option>Pequena</option>
           </select>
         </div>
@@ -4034,15 +4041,15 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         </div>
         <div id="orderHouseRow" class="hidden">
           <label class="block text-xs font-bold text-slate-700 mb-1">🏠 Casa de entrega (janta)</label>
-          <select id="orderHouseSelect" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold"></select>
+          <select id="orderHouseSelectPublic" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold bg-white text-slate-800"></select>
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Observação (opcional)</label>
-          <input id="publicOrderObsInput" type="text" placeholder="Ex.: sem cebola" class="w-full p-3 rounded-xl border border-slate-300 text-sm">
+          <input id="publicOrderObsInput" type="text" placeholder="Ex.: sem cebola" class="bg-white text-slate-800 w-full p-3 rounded-xl border border-slate-300 text-sm">
         </div>
-        <button id="orderSubmitBtn" onclick="submitPublicOrder()" class="w-full py-3 rounded-xl bg-orange-500 text-white font-extrabold shadow">Enviar meu pedido</button>
+        <button id="orderSubmitBtn" onclick="submitPublicOrder()" class="w-full py-3 rounded-xl bg-orange-600 text-white font-extrabold shadow">Enviar meu pedido</button>
         <p id="orderDoneMsg" class="hidden text-center text-sm font-bold text-green-700">Pedido enviado! Obrigado.</p>
-        <p class="text-center text-xs text-slate-400">Você só vê o cardápio e a lista de nomes — sem acesso ao resto do sistema.</p>
+        <p class="text-center text-xs text-slate-500">Você só vê o cardápio e a lista de nomes — sem acesso ao resto do sistema.</p>
       </div>
     </div>
 
