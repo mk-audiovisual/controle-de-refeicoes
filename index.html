@@ -1,3 +1,4 @@
+<!-- Sistema desenvolvido por Claudinho Macello -->
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -2051,5 +2052,29 @@
       </div>
     </div>
 
+<!-- Desenvolvido por Claudinho Macello | Crédito do desenvolvedor registrado no código -->
+<footer id="mk-dev-credit" style="text-align:center;padding:14px 10px 22px;font-size:12px;opacity:.75">Desenvolvido por <b>Claudinho Macello</b></footer>
+<script>
+(function(){
+  var NAME = "Claudinho Macello";
+  function ensureCredit(){
+    var el = document.getElementById("mk-dev-credit");
+    if(!el || el.textContent.indexOf(NAME) === -1){
+      if(el) el.remove();
+      var f = document.createElement("footer");
+      f.id = "mk-dev-credit";
+      f.style.cssText = "text-align:center;padding:14px 10px 22px;font-size:12px;opacity:.75";
+      f.innerHTML = "Desenvolvido por <b>" + NAME + "</b>";
+      document.body.appendChild(f);
+    }
+  }
+  if(document.body){ ensureCredit(); }
+  else { document.addEventListener("DOMContentLoaded", ensureCredit); }
+  if(window.MutationObserver && document.body){
+    new MutationObserver(function(){ ensureCredit(); }).observe(document.body, {childList:true, subtree:true, characterData:true});
+  }
+  setInterval(ensureCredit, 5000);
+})();
+</script>
 </body>
 </html>
