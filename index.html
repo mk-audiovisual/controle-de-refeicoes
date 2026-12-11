@@ -698,6 +698,17 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                     </div>
                 </div>
 
+                <div class="mb-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                    <label for="restaurantPhoneInput" class="block text-xs font-extrabold text-emerald-900 mb-1">📱 WhatsApp do restaurante (o pedido vai direto para este número)</label>
+                    <div class="flex gap-2">
+                        <input id="restaurantPhoneInput" type="tel" inputmode="tel" autocomplete="tel" placeholder="(12) 99182-8275"
+                            oninput="maskRestaurantPhone(this)" onchange="saveRestaurantPhone()"
+                            class="flex-1 min-w-0 p-2.5 rounded-xl border border-emerald-300 bg-white text-sm font-bold text-slate-800 focus:outline-none">
+                        <button type="button" onclick="saveRestaurantPhone()" class="px-3 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold cursor-pointer">Salvar número</button>
+                    </div>
+                    <p class="text-[11px] text-emerald-800 mt-1">Bar e Restaurante Cabeção. Se mudar de restaurante, troque o número aqui — fica salvo para todos os aparelhos.</p>
+                </div>
+
                 <textarea id="whatsappPreview" rows="9" readonly
                     class="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-700 focus:outline-none custom-scrollbar leading-relaxed"></textarea>
 
@@ -711,7 +722,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                     <button type="button" onclick="sendToWhatsApp()"
                         class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer">
                         <span>📲</span>
-                        <span>Enviar WhatsApp</span>
+                        <span>Enviar p/ restaurante</span>
                     </button>
                     <button type="button" onclick="copyOrderLink()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold shadow hover:bg-slate-800 transition cursor-pointer">🔗 Copiar link do pedido p/ equipe</button>
                     <button type="button" onclick="sendOrderLinkWhatsApp()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-green-600 text-white text-sm font-bold shadow hover:bg-green-700 transition cursor-pointer">📲 Enviar link do pedido no WhatsApp</button>
@@ -1157,7 +1168,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             peopleMeta: {},
             // Quantidades de marmitas que já foram ANTES do sistema começar a contar
             // (somam no relatório do mês atual e das quinzenas, numa linha separada).
-            prevTotals: { cafe: 0, almoco: 0, janta: 0 }
+            prevTotals: { cafe: 0, almoco: 0, janta: 0 },
+            // WhatsApp do restaurante (Bar e Restaurante Cabeção): o pedido
+            // vai direto para este número; editável no cartão do WhatsApp.
+            restaurantPhone: '5512991828275'
         };
 
         let selectedDish = '';
@@ -1537,6 +1551,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                         if (Array.isArray(parsed.houses)) appState.houses = parsed.houses;
                         if (parsed.peopleMeta && typeof parsed.peopleMeta === 'object') appState.peopleMeta = parsed.peopleMeta;
                         if (parsed.prevTotals && typeof parsed.prevTotals === 'object') appState.prevTotals = parsed.prevTotals;
+                        if (typeof parsed.restaurantPhone === 'string') appState.restaurantPhone = parsed.restaurantPhone;
                         if (parsed.sbDeleted && typeof parsed.sbDeleted === 'object') appState.sbDeleted = parsed.sbDeleted;
                         if (Array.isArray(parsed.teams) && parsed.teams.length > 0) {
                             appState.teams = parsed.teams;
@@ -2374,6 +2389,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         }
 
         function renderReport() {
+            renderRestaurantPhoneField();
             const meal = appState.activeMeal;
             const list = ordersToday(meal);
             const dateStr = todayStr();
@@ -2541,9 +2557,77 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             window.getSelection().removeAllRanges();
         }
 
+        // WhatsApp do restaurante: padrão Bar e Restaurante Cabeção.
+        var DEFAULT_RESTAURANT_PHONE = '5512991828275';
+        // Aceita com ou sem +55, com máscara ou só dígitos. Devolve só
+        // dígitos com DDI (pronto para o wa.me) ou '' se inválido.
+        function normalizeRestaurantPhone(input){
+            var d = String(input || '').replace(/\D/g, '');
+            if(d.length === 12 || d.length === 13){
+                if(d.slice(0,2) !== '55') return '';
+                d = d.slice(2);
+            }
+            if(d.length !== 10 && d.length !== 11) return '';
+            var ddd = parseInt(d.slice(0,2), 10);
+            if(!(ddd >= 11 && ddd <= 99)) return '';
+            if(d.length === 11 && d.charAt(2) !== '9') return '';
+            return '55' + d;
+        }
+        function formatRestaurantPhone(input){
+            var d = normalizeRestaurantPhone(input);
+            if(!d) return String(input || '');
+            var local = d.slice(2);
+            var splitAt = local.length === 11 ? 7 : 6;
+            return '(' + local.slice(0,2) + ') ' + local.slice(2,splitAt) + '-' + local.slice(splitAt);
+        }
+        function getRestaurantPhone(){
+            if(typeof appState.restaurantPhone === 'string' && appState.restaurantPhone.trim() === '') return '';
+            return normalizeRestaurantPhone(appState.restaurantPhone || DEFAULT_RESTAURANT_PHONE);
+        }
+        function maskRestaurantPhone(input){
+            var d = String(input.value || '').replace(/\D/g, '');
+            if(d.length > 11 && d.slice(0,2) === '55') d = d.slice(2);
+            d = d.slice(0,11);
+            var out = d;
+            if(d.length > 2) out = '(' + d.slice(0,2) + ') ' + d.slice(2);
+            if(d.length > 7) out = '(' + d.slice(0,2) + ') ' + d.slice(2,7) + '-' + d.slice(7);
+            else if(d.length > 6 && d.length <= 10) out = '(' + d.slice(0,2) + ') ' + d.slice(2,6) + '-' + d.slice(6);
+            input.value = out;
+        }
+        function renderRestaurantPhoneField(){
+            var input = document.getElementById('restaurantPhoneInput');
+            if(!input || document.activeElement === input) return;
+            var phone = getRestaurantPhone();
+            input.value = phone ? formatRestaurantPhone(phone) : (appState.restaurantPhone || '');
+        }
+        function saveRestaurantPhone(){
+            var input = document.getElementById('restaurantPhoneInput');
+            if(!input) return false;
+            var phone = normalizeRestaurantPhone(input.value);
+            if(!phone){
+                showToast('Número inválido. Confira o DDD e o número do restaurante (ex.: (12) 99182-8275).', '⚠️');
+                input.focus(); input.select();
+                return false;
+            }
+            var changed = normalizeRestaurantPhone(appState.restaurantPhone) !== phone;
+            appState.restaurantPhone = phone;
+            input.value = formatRestaurantPhone(phone);
+            if(changed && typeof window.__refV21Dirty === 'function') window.__refV21Dirty('config');
+            saveState();
+            try { if(typeof window.__refSbCycle === 'function') window.__refSbCycle(); } catch(e) {}
+            showToast('Número do restaurante salvo: ' + formatRestaurantPhone(phone), '📱');
+            return true;
+        }
         function sendToWhatsApp() {
             const text = document.getElementById('whatsappPreview').value;
-            const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+            const phone = getRestaurantPhone();
+            if(!phone){
+                showToast('Cadastre o número do WhatsApp do restaurante antes de enviar.', '⚠️');
+                var input = document.getElementById('restaurantPhoneInput');
+                if(input){ input.scrollIntoView({behavior:'smooth', block:'center'}); input.focus(); input.select(); }
+                return;
+            }
+            const url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
             window.open(url, '_blank');
             setTimeout(function(){
               if(confirm('Você já enviou o pedido no WhatsApp? Toque OK para limpar as seleções desta refeição e deixar pronto para o próximo pedido (os nomes e o histórico ficam salvos).')){
@@ -4071,6 +4155,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           photo:(appState.menuPhotos&&appState.menuPhotos[meal])||""}};
       });
       out["prev|prevTotals"]={type:"prev",key:"prevTotals",data:{valor:appState.prevTotals||{cafe:0,almoco:0,janta:0}}};
+      if(appState.restaurantPhone) out["config|restaurantPhone"]={type:"config",key:"restaurantPhone",data:{phone:String(appState.restaurantPhone)}};
       ensureDeleted();
       (appState.sbDeleted.names||[]).forEach(function(k){
         out["nameDel|"+k]={type:"nameDel",key:String(k),data:{name:String(k)}};
@@ -4311,6 +4396,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
       }
       if(type==="prev"){
         if(data.valor&&typeof data.valor==="object") appState.prevTotals=data.valor;
+        return true;
+      }
+      if(type==="config"&&key==="restaurantPhone"){
+        if(data.phone) appState.restaurantPhone=String(data.phone);
+        if(typeof renderRestaurantPhoneField==="function") renderRestaurantPhoneField();
         return true;
       }
       return true;
