@@ -1,5 +1,5 @@
 /* Controle de Refeições — Service Worker */
-var CACHE = "controle-refeicoes-v16";
+var CACHE = "controle-refeicoes-v17";
 var FILES = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "icon-180.png"];
 self.addEventListener("install", function (e) {
   e.waitUntil(
@@ -22,6 +22,20 @@ self.addEventListener("activate", function (e) {
 });
 self.addEventListener("fetch", function (e) {
   if (e.request.method !== "GET") return;
+  /* Navegacao (pagina do sistema e pagina do link de pedido): rede
+     primeiro, para nunca servir versao antiga guardada — foi assim que
+     um pedido do link caiu so na reserva e nao chegou ao banco.
+     Sem internet, cai para a copia guardada. */
+  if (e.request.mode === "navigate") {
+    e.respondWith(
+      fetch(e.request).then(function (res) {
+        var copy = res.clone();
+        caches.open(CACHE).then(function (c) { c.put("index.html", copy); });
+        return res;
+      }).catch(function () { return caches.match("index.html"); })
+    );
+    return;
+  }
   e.respondWith(
     caches.match(e.request).then(function (r) {
       if (r) return r;

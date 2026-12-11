@@ -3090,6 +3090,46 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           if(driveSyncTimer) clearTimeout(driveSyncTimer);
           driveSyncTimer = setTimeout(function(){ driveUpload(); }, 3000);
         }
+        var _reservePulling = false;
+        function pullReserveOrders(){
+          if(_reservePulling || !ORDER_ENDPOINT) return Promise.resolve(false);
+          try { if(new URLSearchParams(location.search).get("pedido")) return Promise.resolve(false); } catch(e){}
+          _reservePulling = true;
+          return fetch(ORDER_ENDPOINT + "?t=" + Date.now())
+            .then(function(r){ return r.json(); })
+            .then(function(d){
+              var incoming = d && d.payload && d.payload.state;
+              if(!incoming || !incoming.orders) return false;
+              var clearedTime = Math.max(new Date(incoming.clearedAt || 0).getTime(), new Date(appState.clearedAt || 0).getTime());
+              var today = dayValue(todayStr());
+              var changed = false;
+              ["cafe","almoco","janta"].forEach(function(meal){
+                if(!appState.orders[meal]) appState.orders[meal] = [];
+                var bucket = appState.orders[meal];
+                ((incoming.orders && incoming.orders[meal]) || []).forEach(function(o){
+                  if(!o || !o.id || !o.name) return;
+                  if(dayValue(orderDayStr(o)) < today) return; /* so hoje em diante */
+                  if(clearedTime && o.createdAt && new Date(o.createdAt).getTime() < clearedTime) return;
+                  if(bucket.some(function(x){ return x.id === o.id; })) return;
+                  if(bucket.some(function(x){ return normName(x.name) === normName(o.name) && x.date === o.date; })) return;
+                  bucket.push(o); changed = true;
+                });
+              });
+              if(changed){ resetOrdersForNewDay(); saveState(); renderAll(); }
+              return changed;
+            })
+            .catch(function(){ return false; })
+            .then(function(v){ _reservePulling = false; return v; });
+        }
+        (function(){
+          function startReservePull(){
+            pullReserveOrders();
+            setInterval(pullReserveOrders, 60000);
+            document.addEventListener("visibilitychange", function(){ if(!document.hidden) pullReserveOrders(); });
+          }
+          if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", function(){ setTimeout(startReservePull, 2000); });
+          else setTimeout(startReservePull, 2000);
+        })();
         function driveConnect(){
           driveSetStatus("Google Drive: sincronizando com a pasta \"Controle de Refeições\"...");
           driveDownload().then(function(){ return driveUpload(); });
@@ -3162,7 +3202,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             noBeans: allEmployees().filter(function(n){ return noBeansOf(n); }),
             houses: (function(){ var m = {}; allEmployees().forEach(function(n){ var h = houseOf(n); if(h) m[n] = h; }); return m; })() };
           var base = location.origin + location.pathname;
-          return base + "?pedido=" + meal + "#m=" + encodeOrderPayload(payload);
+          return base + "?pedido=" + meal + "&v=" + Date.now() + "#m=" + encodeOrderPayload(payload);
         }
         function copyOrderLink(){
           var link = buildOrderLink();
@@ -3361,7 +3401,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             var toDrive = ORDER_ENDPOINT
               ? fetch(ORDER_ENDPOINT, { method: "POST", mode: "no-cors", headers: {"Content-Type":"text/plain"}, body: JSON.stringify({ action: "addOrder", order: order }) }).then(function(){ return true; }).catch(function(){ return false; })
               : Promise.resolve(false);
-            Promise.all([sendOrderToDatabase(order), toDrive]).then(function(res){
+            var toDb = sendOrderToDatabase(order).then(function(ok){
+              return ok ? true : sendOrderToDatabase(order);
+            });
+            Promise.all([toDb, toDrive]).then(function(res){
               if(res[0] || res[1]){ confirmOrder(); return; }
               // Sem internet: guarda na fila deste aparelho e NÃO marca
               // como enviado — a pessoa pode tentar de novo com o mesmo id.
