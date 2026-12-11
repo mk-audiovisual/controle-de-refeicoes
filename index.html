@@ -1480,9 +1480,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           try {
             ["cafe","almoco","janta"].forEach(function(meal){
               var list = appState.orders[meal] || [];
-              var stale = list.filter(function(o){ var d = dayValue(orderDayStr(o)); return d && d < today; });
+              var stale = list.filter(function(o){ var d = dayValue(orderDayStr(o)); return !d || d < today; });
               if(!stale.length) return;
-              archiveOrders(meal, stale);
+              /* Pedido antigo sem data nenhuma (legado) só sai da seleção:
+                 arquivar dataria ele como hoje e inflaria o relatório. */
+              archiveOrders(meal, stale.filter(function(o){ return dayValue(orderDayStr(o)); }));
               var staleIds = {};
               stale.forEach(function(o){ if(o.id) staleIds[o.id]=true; });
               appState.orders[meal] = list.filter(function(o){ return !staleIds[o.id]; });
@@ -3048,7 +3050,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                   // digitado aqui), fica só o primeiro (o mais antigo).
                   merged.sort(function(a,b){ return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime(); });
                   var seenName = {};
-                  merged = merged.filter(function(o){ var k = normName(o.name); if(seenName[k]) return false; seenName[k] = true; return true; });
+                  merged = merged.filter(function(o){ var k = normName(o.name) + "|" + (o.date || ""); if(seenName[k]) return false; seenName[k] = true; return true; });
                   if(!incoming.orders) incoming.orders = {};
                   incoming.orders[meal] = merged;
                 });
@@ -3288,15 +3290,41 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           doneMsg.textContent = txt;
           doneMsg.classList.remove("hidden");
         }
-        function fetchServerMealOrders(meal){
-          if(!ORDER_ENDPOINT) return Promise.resolve(null);
-          return fetch(ORDER_ENDPOINT + "?t=" + Date.now())
-            .then(function(r){ return r.json(); })
-            .then(function(d){
-              if(d && d.payload && d.payload.state && d.payload.state.orders) return d.payload.state.orders[meal] || [];
-              return [];
-            })
-            .catch(function(){ return null; }); // sem internet: o servidor barra na hora de gravar
+        function fetchServerMealOrders(meal, date){
+          /* Só pedidos da MESMA data contam como duplicado: o pedido de
+             ontem da mesma pessoa não pode barrar o de hoje. Consulta o
+             banco (Supabase) e o reserva (Google/Drive). */
+          var fromDb = Promise.resolve([]);
+          try {
+            if(typeof SB_URL !== "undefined" && typeof SB_KEY !== "undefined"){
+              fromDb = fetch(SB_URL + "/rest/v1/ref_orders?meal=eq." + encodeURIComponent(meal) + "&date=eq." + encodeURIComponent(date || "") + "&select=id,name,dish,date,meal", { headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY } })
+                .then(function(r){ return r.ok ? r.json() : []; }).catch(function(){ return []; });
+            }
+          } catch(e){}
+          var fromDrive = Promise.resolve([]);
+          if(ORDER_ENDPOINT){
+            fromDrive = fetch(ORDER_ENDPOINT + "?t=" + Date.now())
+              .then(function(r){ return r.json(); })
+              .then(function(d){
+                var list = (d && d.payload && d.payload.state && d.payload.state.orders && d.payload.state.orders[meal]) || [];
+                return list.filter(function(o){ return o && o.date === date; });
+              })
+              .catch(function(){ return []; });
+          }
+          return Promise.all([fromDb, fromDrive]).then(function(parts){ return (parts[0] || []).concat(parts[1] || []); });
+        }
+        function sendOrderToDatabase(order){
+          /* Pedido do link sobe DIRETO para o banco (ref_orders), que é de
+             onde o sistema do Claudinho sincroniza. Antes ele ia só para o
+             Google/Drive e podia nunca aparecer no sistema dele. */
+          if(typeof SB_URL === "undefined" || typeof SB_KEY === "undefined") return Promise.resolve(false);
+          var row = { id: order.id, meal: order.meal, date: order.date, name: order.name, dish: order.dish,
+            sides: order.sides || [], size: order.size || "", obs: order.obs || "", kind: order.kind || "marmita",
+            no_beans: !!order.noBeans, house: order.house || "", created_at: order.createdAt, updated_at: new Date().toISOString() };
+          return fetch(SB_URL + "/rest/v1/ref_orders?on_conflict=id", { method: "POST",
+            headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify(row) })
+            .then(function(r){ return !!r.ok; }).catch(function(){ return false; });
         }
         function submitPublicOrder(){
           if(orderSubmitting) return; // trava contra duplo clique/toque
@@ -3322,7 +3350,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             unlockBtn();
           }
           // 1) Buscar o estado atual e bloquear se a pessoa já pediu
-          fetchServerMealOrders(orderPayload.meal).then(function(list){
+          fetchServerMealOrders(orderPayload.meal, orderPayload.date).then(function(list){
             if(list){
               var found = null;
               list.forEach(function(o){ if(!found && o && normName(o.name) === normName(name)) found = o; });
@@ -3330,19 +3358,19 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             }
             // 2) Enviar (o servidor barra de novo se já existir — o retry
             // reutiliza o mesmo id, então nunca vira um segundo pedido)
-            if(ORDER_ENDPOINT){
-              fetch(ORDER_ENDPOINT, { method: "POST", mode: "no-cors", headers: {"Content-Type":"text/plain"}, body: JSON.stringify({ action: "addOrder", order: order }) })
-                .then(function(){ confirmOrder(); })
-                .catch(function(){
-                  // Sem internet: guarda na fila deste aparelho e NÃO marca
-                  // como enviado — a pessoa pode tentar de novo com o mesmo id.
-                  queuePublicOrder(order);
-                  doneMsg.textContent = "Não consegui enviar agora — confira a internet e toque de novo em Enviar.";
-                  doneMsg.classList.remove("hidden");
-                  unlockBtn();
-                });
-              return;
-            }
+            var toDrive = ORDER_ENDPOINT
+              ? fetch(ORDER_ENDPOINT, { method: "POST", mode: "no-cors", headers: {"Content-Type":"text/plain"}, body: JSON.stringify({ action: "addOrder", order: order }) }).then(function(){ return true; }).catch(function(){ return false; })
+              : Promise.resolve(false);
+            Promise.all([sendOrderToDatabase(order), toDrive]).then(function(res){
+              if(res[0] || res[1]){ confirmOrder(); return; }
+              // Sem internet: guarda na fila deste aparelho e NÃO marca
+              // como enviado — a pessoa pode tentar de novo com o mesmo id.
+              queuePublicOrder(order);
+              doneMsg.textContent = "Não consegui enviar agora — confira a internet e toque de novo em Enviar.";
+              doneMsg.classList.remove("hidden");
+              unlockBtn();
+            });
+            return;
             // 3) Sem endpoint configurado: grava na fila local e tenta o Drive deste aparelho
             queuePublicOrder(order);
             if(driveToken){ driveDownload().then(function(){ try{ var raw=localStorage.getItem(STORAGE_KEY); if(raw){ var st=JSON.parse(raw); if(st.orders && st.orders[order.meal]){ st.orders[order.meal].push(order); localStorage.setItem(STORAGE_KEY, JSON.stringify(st)); } } }catch(e){} return driveUpload(); }); }
@@ -3921,7 +3949,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         var dupIdx = -1;
         for (var i = 0; i < bucket.length; i++) {
           var o = bucket[i];
-          if (o.id !== k && normName(o.name) === normName(local.name)) { dupIdx = i; break; }
+          if (o.id !== k && normName(o.name) === normName(local.name) && o.date && local.date && o.date === local.date) { dupIdx = i; break; }
         }
         if (dupIdx >= 0) {
           var localDup = bucket[dupIdx];
