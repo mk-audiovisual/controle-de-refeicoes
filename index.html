@@ -633,8 +633,8 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 </form>
             </section>
 
-            <!-- Card: Casas — pessoal alojado -->
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+            <!-- Card: Casas — pessoal alojado (só na janta, recolhível) -->
+            <section id="housesCard" data-collapse="casas" data-collapse-default="closed" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div>
                         <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
@@ -661,7 +661,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         <div class="lg:col-span-5 space-y-6">
 
             <!-- Card 3: Resumo Quantitativo -->
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+            <section id="summaryCard" data-collapse="resumo" data-collapse-default="open" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
                 <div class="flex items-center justify-between mb-3">
                     <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
                         <span>📊</span>
@@ -678,7 +678,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             </section>
 
             <!-- Card 4: Relatório Pronto para WhatsApp -->
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+            <section id="whatsappCard" data-collapse="relatorio-whatsapp" data-collapse-default="open" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
                         <span>💬</span>
@@ -719,7 +719,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             </section>
 
             <!-- Card 5: Lista Detalhada de Pedidos Lançados -->
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+            <section id="ordersCard" data-collapse="pedidos-lancados" data-collapse-default="open" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
                 <div class="flex items-center justify-between gap-2 mb-3">
                     <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
                         <span>🧾</span>
@@ -737,7 +737,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             </section>
 
             <!-- Card 6: Relatórios do Mês / Quinzena -->
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+            <section id="periodReportCard" data-collapse="relatorios-periodo" data-collapse-default="closed" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
                 <div class="flex items-center justify-between gap-2 mb-3">
                     <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
                         <span>📈</span>
@@ -811,7 +811,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 
     <!-- MODAL 1: Gerenciar Lista Fixa de Funcionários -->
     <div id="employeesModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 space-y-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 space-y-4 max-h-[92vh] overflow-y-auto custom-scrollbar">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 class="text-base font-extrabold text-slate-800">👥 Lista Fixa de Funcionários</h3>
                 <button type="button" onclick="closeEmployeesModal()" class="text-slate-500 hover:text-slate-600 text-lg font-bold cursor-pointer">✕</button>
@@ -819,9 +819,35 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 
             <p class="text-xs text-slate-500">
                 Funcionários por <strong>equipe</strong>. Cada equipe tem um encarregado. Coloque <strong>um nome por linha</strong> dentro de cada equipe.
+                Para <strong>mover</strong> uma pessoa, arraste o nome dela para outra equipe ou toque no nome e use "Mover para equipe" abaixo.
             </p>
 
+            <!-- Adicionar pessoa (avisa na hora se o nome já existe) -->
+            <div class="border border-emerald-200 bg-emerald-50/60 rounded-xl p-3 space-y-2">
+                <p class="text-xs font-extrabold text-slate-700">➕ Adicionar pessoa</p>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <input id="quickAddNameInput" type="text" placeholder="Nome da pessoa (ex.: Maicon Silva)" oninput="checkQuickAddName()"
+                        class="bg-white text-slate-800 flex-1 p-2.5 rounded-xl border border-slate-300 text-sm font-semibold outline-none">
+                    <select id="quickAddTeamSelect" class="bg-white text-slate-800 p-2.5 rounded-xl border border-slate-300 text-sm font-semibold outline-none"></select>
+                    <button type="button" onclick="quickAddPerson()"
+                        class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer">Adicionar</button>
+                </div>
+                <p id="quickAddWarn" class="hidden text-xs font-bold text-amber-800 bg-amber-100 border border-amber-200 rounded-lg px-2.5 py-2"></p>
+            </div>
+
             <div id="teamsEditor" class="space-y-3 max-h-80 overflow-y-auto pr-1 custom-scrollbar"></div>
+
+            <!-- Mover pessoa entre equipes (por toque/seleção) -->
+            <div class="border border-indigo-200 bg-indigo-50/60 rounded-xl p-3 space-y-2">
+                <p class="text-xs font-extrabold text-slate-700">↔️ Mover pessoa para outra equipe</p>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <select id="movePersonSelect" class="bg-white text-slate-800 flex-1 p-2.5 rounded-xl border border-slate-300 text-sm font-semibold outline-none"></select>
+                    <select id="moveTeamSelect" class="bg-white text-slate-800 p-2.5 rounded-xl border border-slate-300 text-sm font-semibold outline-none"></select>
+                    <button type="button" onclick="moveSelectedPerson()"
+                        class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer">Mover</button>
+                </div>
+                <p class="text-[11px] text-slate-500">Também dá para segurar e arrastar o nome da pessoa para a equipe desejada. Mover nunca duplica: sai de uma equipe e entra na outra, gravando no banco na hora.</p>
+            </div>
 
             <div class="flex gap-2">
                 <input id="newTeamNameInput" type="text" placeholder="Nome do novo encarregado (ex.: Carlos)"
@@ -1168,6 +1194,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                Com varios (Carlos -> Alberto/Eduardo), fica o exato. */
             var longer = allEmployees().filter(function(n){ return normName(n).indexOf(k + " ") === 0; });
             var uniqL = []; longer.forEach(function(n){ if(uniqL.indexOf(normName(n))<0) uniqL.push(normName(n)); });
+            if(uniqL.length === 1 && isDistinctPair(found, longer[0])) return found;
             return uniqL.length === 1 ? longer[0] : found;
           }
           /* Nome por extenso de quem ja esta cadastrado com nome curto
@@ -1179,6 +1206,30 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             return k.indexOf(nk + " ") === 0 || nk.indexOf(k + " ") === 0;
           });
           return cands.length === 1 ? cands[0] : "";
+        }
+        /* Pessoas DIFERENTES com mesmo primeiro nome, diferenciadas com
+           sobrenome (Maicon x Maicon Silva): se as duas estao cadastradas
+           em equipes de verdade, ou marcadas como distintas ao adicionar,
+           NUNCA fundem. Francisco x Francisco Silva (um solto em
+           "Sem equipe") continua sendo a mesma pessoa. */
+        function isDistinctPair(a, b){
+          var x = normName(a), y = normName(b);
+          if(!x || !y || x === y) return false;
+          try {
+            var ma = appState.peopleMeta && appState.peopleMeta[x];
+            var mb = appState.peopleMeta && appState.peopleMeta[y];
+            if(ma && ma.distinctFrom === y) return true;
+            if(mb && mb.distinctFrom === x) return true;
+          } catch(e){}
+          var teamOfExact = function(k){
+            var t = null;
+            (appState.teams || []).forEach(function(tm){
+              (tm.members || []).forEach(function(n){ if(normName(n) === k) t = tm.name; });
+            });
+            return t;
+          };
+          var ta = teamOfExact(x), tb = teamOfExact(y);
+          return !!(ta && tb && ta !== "Sem equipe" && tb !== "Sem equipe");
         }
         function isNameDeleted(name){
           var k = normName(stripLeadDash(name));
@@ -1232,6 +1283,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             var uniqF = []; fulls.forEach(function(e){ if(uniqF.indexOf(normName(e.name))<0) uniqF.push(normName(e.name)); });
             if(uniqF.length !== 1) return;
             var full = fulls[0];
+            if(isDistinctPair(entry.name, full.name)) return; /* Maicon x Maicon Silva: pessoas diferentes */
             /* tira o curto */
             entry.team.members = entry.team.members.filter(function(n){ return normName(n) !== short; });
             removedShorts.push(entry.name);
@@ -1371,7 +1423,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           if(!key) return;
           if(!appState.peopleMeta[key]) appState.peopleMeta[key] = {};
           Object.keys(patch || {}).forEach(function(k){ appState.peopleMeta[key][k] = patch[k]; });
-          if(!appState.peopleMeta[key].house && !appState.peopleMeta[key].phone && !appState.peopleMeta[key].noBeans) delete appState.peopleMeta[key];
+          if(!appState.peopleMeta[key].house && !appState.peopleMeta[key].phone && !appState.peopleMeta[key].noBeans && !appState.peopleMeta[key].distinctFrom) delete appState.peopleMeta[key];
         }
         // "Sem feijão" é um marcador da pessoa (peopleMeta), como a casa e o
         // telefone: quem não quer feijão já sai com o pedido marcado.
@@ -1605,6 +1657,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           if(!x || !y) return false;
           if(x === y) return true;
           if(!(x.indexOf(y + " ") === 0 || y.indexOf(x + " ") === 0)) return false;
+          if(isDistinctPair(a, b)) return false;
           var reg = registry;
           if(!reg){ try { reg = allEmployees(); } catch(e){ reg = []; } }
           var norms = (reg || []).map(function(n){ return normName(n); });
@@ -1676,6 +1729,9 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             });
 
             const meal = appState.activeMeal;
+            /* Casa é só da janta: no café/almoço o card de casas nem aparece. */
+            var housesCard = document.getElementById('housesCard');
+            if(housesCard) housesCard.classList.toggle('hidden', meal !== 'janta');
             const titleEl = document.getElementById('mealSectionTitle');
             const cafeBox = document.getElementById('cafeAutoBox');
             const mainDishContainer = document.getElementById('mainDishContainer');
@@ -1752,7 +1808,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           ensureTeams();
           var teams = [{name:"Todas"}].concat(appState.teams);
           wrap.innerHTML = teams.map(function(tm){
-            var count = tm.name === "Todas" ? allEmployees().length : (tm.members||[]).length;
+            var count = tm.name === "Todas" ? allEmployees().filter(function(n){ return !isNameDeleted(n); }).length : (tm.members||[]).filter(function(n){ return !isNameDeleted(n); }).length;
             var active = selectedTeam === tm.name;
             return '<button type="button" onclick="selectTeam(\''+escapeJsString(tm.name)+'\')" class="px-3 py-1.5 rounded-full text-xs font-bold '+(active ? 'bg-orange-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')+'">'+escapeHtml(tm.name)+' ('+count+')</button>';
           }).join('');
@@ -1765,13 +1821,13 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             const filter = document.getElementById('employeeFilterSelect').value;
             const currentSelectedName = (document.getElementById('employeeNameInput').value || '').trim().toLowerCase();
 
-            document.getElementById('totalEmployeesCount').textContent = allEmployees().length;
+            document.getElementById('totalEmployeesCount').textContent = allEmployees().filter(function(n){ return !isNameDeleted(n); }).length;
 
             const currentOrders = ordersToday(appState.activeMeal);
             const orderedNamesSet = new Set(currentOrders.map(o => o.name.trim().toLowerCase()));
             const hasOrderFor = (nm) => currentOrders.some(o => samePerson(o.name, nm));
 
-            const filtered = allEmployees().filter(name => {
+            const filtered = allEmployees().filter(name => !isNameDeleted(name)).filter(name => {
                 if(selectedTeam !== "Todas"){
                   var tm = appState.teams.find(function(x){ return x.name === selectedTeam; });
                   if(!tm || !(tm.members||[]).some(function(m){ return m.trim().toLowerCase() === name.trim().toLowerCase(); })) return false;
@@ -2008,6 +2064,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             // cadastro — nunca cria um segundo "João" com grafia diferente.
             const canonName = canonicalPersonName(name);
             const finalName = canonName || name;
+            if (!canonName && isNameDeleted(finalName) && !document.getElementById('editingOrderId').value) {
+                showToast(finalName + ' foi excluído da lista. Readicione em Gerenciar Nomes para pedir de novo.', '⚠️');
+                return;
+            }
 
             const editingId = document.getElementById('editingOrderId').value;
             const obs = document.getElementById('orderObsInput').value.trim();
@@ -2058,9 +2118,13 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 }
             }
 
-            // Nome novo entra no cadastro único (em "Sem equipe").
+            // Nome novo entra no cadastro único (em "Sem equipe") e a
+            // equipe é marcada para gravar no banco na hora.
             // Nome que já existe não é cadastrado de novo.
-            if (!canonName) ensurePersonInRegistry(finalName);
+            if (!canonName && !isNameDeleted(finalName)) {
+                ensurePersonInRegistry(finalName);
+                if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('team');
+            }
 
             saveState();
             resetOrderForm(false);
@@ -2222,7 +2286,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             // Lista detalhada por funcionário
             const allSides = appState.menus[meal].sides || [];
             ordersContainer.innerHTML = list.map((order, idx) => {
-                const orderHouse = houseOfOrder(order);
+                const orderHouse = meal === 'janta' ? houseOfOrder(order) : '';
                 let sidesText = '';
                 if (meal !== 'cafe' && order.kind !== 'lanche') {
                     var shownSides = displaySides(order, meal);
@@ -2279,7 +2343,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         // 9. RELATÓRIO WHATSAPP (COMPLETO OU SÓ NOMES)
         // =========================================================================
         // Linhas "Enviar para Casa 100 / Casa 25" do relatório do WhatsApp.
-        function houseDeliveryLines(list){
+        function houseDeliveryLines(list, meal){
+          /* Casa é só da janta (a janta é para casa): no café/almoço o
+             comunicado/envio não mostra nada de casa, nem seção vazia. */
+          if(meal !== 'janta') return [];
           var groups = groupOrdersByHouse(list);
           if(!groups.length) return [];
           return groups.map(function(g){
@@ -2325,7 +2392,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 
             // Modo 2: Apenas lista nominal separada
             if (appState.reportMode === 'names') {
-                const pendingEmployees = allEmployees().filter(e => !list.some(o => samePerson(o.name, e)));
+                const pendingEmployees = allEmployees().filter(e => !isNameDeleted(e) && !list.some(o => samePerson(o.name, e)));
 
                 let lines = [];
                 lines.push(`${mealIcons[meal]} *LISTA DE NOMES - ${mealTitles[meal]}*`);
@@ -2351,7 +2418,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                     });
                 }
 
-                const hdNames = houseDeliveryLines(list);
+                const hdNames = houseDeliveryLines(list, meal);
                 if (hdNames.length) {
                     lines.push(``);
                     lines.push(`🏠 *ENVIO POR CASA:*`);
@@ -2448,7 +2515,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 });
             }
 
-            const hdFull = houseDeliveryLines(list);
+            const hdFull = houseDeliveryLines(list, meal);
             if (hdFull.length) {
                 lines.push(``);
                 lines.push(`🏠 *ENVIO POR CASA:*`);
@@ -2490,19 +2557,166 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         // =========================================================================
         // 10. MODAIS DE GERENCIAMENTO (NOMES, CARDÁPIO, LIMPEZA, ATALHO)
         // =========================================================================
+        function findPersonTeam(name){
+          var found = null;
+          (appState.teams || []).forEach(function(tm){
+            (tm.members || []).forEach(function(n){ if(normName(n) === normName(name)) found = { name: n, team: tm.name }; });
+          });
+          return found;
+        }
+        function duplicateNameWarning(name){
+          var found = findPersonTeam(name);
+          if(!found) return "";
+          return '⚠️ Já tem esse nome: ' + found.name + ' (equipe ' + found.team + '). Confira se é a mesma pessoa. Se for outra pessoa com o mesmo primeiro nome, diferencie com sobrenome ou outra coisa (ex.: ' + found.name + ' Silva).';
+        }
+        function checkQuickAddName(){
+          var input = document.getElementById('quickAddNameInput');
+          var warn = document.getElementById('quickAddWarn');
+          if(!input || !warn) return "";
+          collectTeamsFromEditor();
+          var msg = duplicateNameWarning((input.value || '').trim());
+          warn.textContent = msg;
+          warn.classList.toggle('hidden', !msg);
+          return msg;
+        }
+        function quickAddPerson(){
+          var input = document.getElementById('quickAddNameInput');
+          var sel = document.getElementById('quickAddTeamSelect');
+          var name = stripLeadDash((input.value || '').trim());
+          if(!name){ alert('Digite o nome da pessoa.'); return false; }
+          collectTeamsFromEditor();
+          var warnMsg = duplicateNameWarning(name);
+          if(warnMsg){ checkQuickAddName(); alert(warnMsg); return false; }
+          /* Mesmo primeiro nome de quem ja existe, diferenciado com
+             sobrenome = outra pessoa: marca como distinta para nunca
+             fundir com o xara (Maicon x Maicon Silva). */
+          var xara = allEmployees().find(function(n){
+            var a = normName(n), b = normName(name);
+            return a !== b && (a.indexOf(b + ' ') === 0 || b.indexOf(a + ' ') === 0);
+          });
+          if(xara){
+            if(!appState.peopleMeta) appState.peopleMeta = {};
+            var mk = normName(name);
+            if(!appState.peopleMeta[mk]) appState.peopleMeta[mk] = {};
+            appState.peopleMeta[mk].distinctFrom = normName(xara);
+            if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('people');
+          }
+          var teamName = sel && sel.value ? sel.value : 'Sem equipe';
+          var tm = appState.teams.find(function(x){ return x.name === teamName; });
+          if(!tm){ tm = { name: teamName, members: [] }; appState.teams.push(tm); }
+          tm.members.push(name);
+          /* Readicionar nome excluído retira a lápide dele. */
+          if(appState.sbDeleted && Array.isArray(appState.sbDeleted.names)){
+            appState.sbDeleted.names = appState.sbDeleted.names.filter(function(k){ return k !== normName(name); });
+          }
+          input.value = '';
+          renderTeamsEditor();
+          saveEmployeesList(true);
+          showToast(name + ' adicionado(a) em ' + teamName + ' e gravado no banco!', '👥');
+          return true;
+        }
+        function selectMovePerson(name){
+          var sel = document.getElementById('movePersonSelect');
+          if(sel) sel.value = name;
+        }
+        function movePersonToTeam(name, destTeamName){
+          collectTeamsFromEditor();
+          var found = findPersonTeam(name);
+          if(!found){ alert('Pessoa não encontrada na lista.'); return false; }
+          if(found.team === destTeamName){ showToast(found.name + ' já está em ' + destTeamName + '.', 'ℹ️'); return false; }
+          var dest = appState.teams.find(function(x){ return x.name === destTeamName; });
+          if(!dest){ dest = { name: destTeamName, members: [] }; appState.teams.push(dest); }
+          appState.teams.forEach(function(tm){
+            tm.members = (tm.members || []).filter(function(n){ return normName(n) !== normName(found.name); });
+          });
+          dest.members.push(found.name);
+          syncEmployeesFromTeams();
+          renderTeamsEditor();
+          saveEmployeesList(true);
+          showToast(found.name + ' movido(a) para ' + destTeamName + ' e gravado no banco!', '↔️');
+          return true;
+        }
+        function moveSelectedPerson(){
+          var pSel = document.getElementById('movePersonSelect');
+          var tSel = document.getElementById('moveTeamSelect');
+          if(!pSel || !pSel.value){ alert('Escolha a pessoa para mover.'); return; }
+          if(!tSel || !tSel.value){ alert('Escolha a equipe de destino.'); return; }
+          movePersonToTeam(pSel.value, tSel.value);
+        }
+        var _chipDrag = null;
+        function chipDragStart(ev, name){
+          try { ev.dataTransfer.setData('text/plain', name); ev.dataTransfer.effectAllowed = 'move'; } catch(e){}
+        }
+        function teamDragOver(ev){ ev.preventDefault(); try { ev.dataTransfer.dropEffect = 'move'; } catch(e){} }
+        function teamDrop(ev, destTeamName){
+          ev.preventDefault();
+          var name = '';
+          try { name = ev.dataTransfer.getData('text/plain'); } catch(e){}
+          if(name) movePersonToTeam(name, destTeamName);
+        }
+        function chipPointerDown(ev, name){
+          /* Arrastar com o dedo (celular) ou mouse: segurar o nome e
+             soltar sobre a equipe desejada. Toque simples seleciona a
+             pessoa no "Mover para equipe". */
+          _chipDrag = { name: name, x: ev.clientX, y: ev.clientY, moved: false };
+          var move = function(e2){
+            if(!_chipDrag) return;
+            if(Math.abs(e2.clientX - _chipDrag.x) + Math.abs(e2.clientY - _chipDrag.y) > 12) _chipDrag.moved = true;
+          };
+          var up = function(e2){
+            document.removeEventListener('pointermove', move);
+            document.removeEventListener('pointerup', up);
+            if(!_chipDrag) return;
+            var drag = _chipDrag; _chipDrag = null;
+            if(!drag.moved){ selectMovePerson(drag.name); return; }
+            var el = document.elementFromPoint(e2.clientX, e2.clientY);
+            var box = el && el.closest ? el.closest('[data-team-drop]') : null;
+            if(box) movePersonToTeam(drag.name, box.getAttribute('data-team-drop'));
+          };
+          document.addEventListener('pointermove', move);
+          document.addEventListener('pointerup', up);
+        }
+        function renderMoveAndAddSelects(){
+          var teamOptions = (appState.teams || []).map(function(tm){
+            return '<option value="' + escapeHtml(tm.name) + '">' + escapeHtml(tm.name) + '</option>';
+          }).join('');
+          [['quickAddTeamSelect'], ['moveTeamSelect']].forEach(function(pair){
+            var sel = document.getElementById(pair[0]);
+            if(!sel) return;
+            var cur = sel.value;
+            sel.innerHTML = teamOptions;
+            if((appState.teams || []).some(function(tm){ return tm.name === cur; })) sel.value = cur;
+          });
+          var pSel = document.getElementById('movePersonSelect');
+          if(pSel){
+            var curP = pSel.value;
+            var opts = [];
+            (appState.teams || []).forEach(function(tm){
+              (tm.members || []).forEach(function(n){
+                opts.push('<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + ' — ' + escapeHtml(tm.name) + '</option>');
+              });
+            });
+            pSel.innerHTML = opts.join('') || '<option value="">Nenhuma pessoa</option>';
+            if(allEmployees().indexOf(curP) >= 0) pSel.value = curP;
+          }
+        }
         function renderTeamsEditor(){
           ensureTeams();
           var wrap = document.getElementById('teamsEditor');
           wrap.innerHTML = appState.teams.map(function(tm, i){
-            return '<div class="border border-slate-200 rounded-xl p-3 space-y-2">'
+            return '<div data-team-drop="' + escapeHtml(tm.name) + '" ondragover="teamDragOver(event)" ondrop="teamDrop(event, \'' + escapeJsString(tm.name) + '\')" class="border border-slate-200 rounded-xl p-3 space-y-2">'
               + '<div class="flex items-center gap-2">'
               + '<span class="text-sm">👷</span>'
               + '<input data-team-name="'+i+'" value="'+escapeHtml(tm.name)+'" onchange="renameTeam('+i+', this.value)" class="bg-white text-slate-800 flex-1 p-2 rounded-lg border border-slate-300 text-sm font-extrabold outline-none" placeholder="Nome do encarregado">'
               + '<button type="button" onclick="removeTeam('+i+')" class="text-red-600 text-xs font-bold px-2">Excluir</button>'
               + '</div>'
               + '<textarea data-team-members="'+i+'" rows="4" class="bg-white text-slate-800 w-full p-2.5 rounded-xl border border-slate-300 text-sm font-medium outline-none custom-scrollbar" placeholder="Um funcionário por linha">'+escapeHtml((tm.members||[]).join('\n'))+'</textarea>'
+              + '<div class="flex flex-wrap gap-1.5">' + (tm.members||[]).map(function(n){
+                  return '<span draggable="true" ondragstart="chipDragStart(event, \'' + escapeJsString(n) + '\')" onpointerdown="chipPointerDown(event, \'' + escapeJsString(n) + '\')" title="Segure e arraste para outra equipe, ou toque para selecionar e mover" class="px-2 py-1 rounded-full bg-slate-100 hover:bg-indigo-100 text-slate-700 text-[11px] font-bold cursor-grab select-none" style="touch-action:none">⠿ ' + escapeHtml(n) + '</span>';
+                }).join('') + '</div>'
               + '</div>';
           }).join('');
+          renderMoveAndAddSelects();
         }
         function addTeam(){
           var name = (document.getElementById('newTeamNameInput').value || '').trim();
@@ -2583,9 +2797,27 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             showToast('24 nomes padrão carregados em "Sem equipe". Distribua nas equipes e clique em Salvar Nomes.', '🔄');
         }
 
-        function saveEmployeesList() {
+        function saveEmployeesList(keepOpen) {
             var _oldTeamNames = (appState.teams || []).map(function(tm){ return tm.name; });
             var _oldNames = allEmployees().slice();
+            /* Nome igual duplicado NÃO entra (vale para todas as equipes,
+               inclusive "Sem equipe"): avisa na hora para conferir se é
+               a mesma pessoa; outra pessoa com mesmo primeiro nome tem
+               que diferenciar com sobrenome. */
+            var _seenDup = {}, _dups = [];
+            document.querySelectorAll('#teamsEditor [data-team-members]').forEach(function(ta){
+              var i = parseInt(ta.getAttribute('data-team-members'), 10);
+              var teamName = appState.teams[i] ? appState.teams[i].name : '';
+              ta.value.split('\n').map(function(l){ return l.replace(/^\d+[\.\-\)]\s*/, '').replace(/^\s*[-–—•]\s*/, '').trim(); }).filter(Boolean).forEach(function(n){
+                var k = normName(n);
+                if(_seenDup[k]) _dups.push(n + ' (já está em ' + _seenDup[k] + ')');
+                else _seenDup[k] = teamName;
+              });
+            });
+            if(_dups.length){
+              alert('⚠️ Já tem esse nome: ' + _dups.join('; ') + '. Confira se é a mesma pessoa — nome igual duplicado não pode. Se for outra pessoa com o mesmo primeiro nome, diferencie com sobrenome ou outra coisa.');
+              return false;
+            }
             collectTeamsFromEditor();
             try {
               var _cache = window._remoteTeamsCache || [];
@@ -2644,9 +2876,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             saveState();
             try { pushTeamsToDatabase(); } catch (e) {}
             try { if (typeof window.__refSbCycle === "function") window.__refSbCycle(); } catch (e) {}
-            closeEmployeesModal();
+            if(keepOpen){ renderTeamsEditor(); var _le = document.getElementById('editEmployeesListInput'); if(_le) _le.value = allEmployees().join('\n'); }
+            else closeEmployeesModal();
             renderAll();
             showToast(`Lista atualizada: ${appState.teams.length} equipes, ${total} funcionários!`, '👥');
+            return true;
         }
 
         // =========================================================================
@@ -2656,6 +2890,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         function lodgedPeople(){
           var out = [];
           allEmployees().forEach(function(n){
+            if(isNameDeleted(n)) return;
             var h = houseOf(n);
             if(h) out.push({ name: n, house: h, phone: getPhone(n) });
           });
@@ -2776,7 +3011,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             if(!housesDraft.peopleMeta[key]) housesDraft.peopleMeta[key] = {};
             if(digits) housesDraft.peopleMeta[key].phone = digits;
             else delete housesDraft.peopleMeta[key].phone;
-            if(!housesDraft.peopleMeta[key].house && !housesDraft.peopleMeta[key].phone && !housesDraft.peopleMeta[key].noBeans) delete housesDraft.peopleMeta[key];
+            if(!housesDraft.peopleMeta[key].house && !housesDraft.peopleMeta[key].phone && !housesDraft.peopleMeta[key].noBeans && !housesDraft.peopleMeta[key].distinctFrom) delete housesDraft.peopleMeta[key];
           });
           // "Sem feijão" marcado no editor (vale para todo mundo, alojado ou não)
           document.querySelectorAll('#noBeansEditor [data-nobeans-for]').forEach(function(inp){
@@ -2784,7 +3019,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             if(!housesDraft.peopleMeta[key]) housesDraft.peopleMeta[key] = {};
             if(inp.checked) housesDraft.peopleMeta[key].noBeans = true;
             else delete housesDraft.peopleMeta[key].noBeans;
-            if(!housesDraft.peopleMeta[key].house && !housesDraft.peopleMeta[key].phone && !housesDraft.peopleMeta[key].noBeans) delete housesDraft.peopleMeta[key];
+            if(!housesDraft.peopleMeta[key].house && !housesDraft.peopleMeta[key].phone && !housesDraft.peopleMeta[key].noBeans && !housesDraft.peopleMeta[key].distinctFrom) delete housesDraft.peopleMeta[key];
           });
         }
         function addHouse(){
@@ -2826,7 +3061,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           collectHousesFromEditor();
           var key = normName(personName);
           if(housesDraft.peopleMeta[key]) delete housesDraft.peopleMeta[key].house;
-          if(housesDraft.peopleMeta[key] && !housesDraft.peopleMeta[key].phone && !housesDraft.peopleMeta[key].noBeans) delete housesDraft.peopleMeta[key];
+          if(housesDraft.peopleMeta[key] && !housesDraft.peopleMeta[key].phone && !housesDraft.peopleMeta[key].noBeans && !housesDraft.peopleMeta[key].distinctFrom) delete housesDraft.peopleMeta[key];
           renderHousesEditor();
         }
         function saveHouses(){
@@ -2924,8 +3159,9 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 copiedToDinner = copyLunchMenuToDinner();
             }
 
-            if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu');
+            if (typeof window.__refV21Dirty === 'function') { window.__refV21Dirty('menu:' + meal); if(copiedToDinner) window.__refV21Dirty('menu:janta'); }
             saveState();
+            try { if (typeof window.__refSbCycle === 'function') window.__refSbCycle(); } catch(e) {}
             closeMenuModal();
             renderAll();
             showToast(copiedToDinner ? 'Cardápio atualizado e copiado para a janta!' : (meal === 'almoco' ? 'Cardápio do almoço atualizado. A janta manteve o cardápio próprio dela.' : 'Cardápio atualizado com sucesso!'), copiedToDinner ? '📋' : '✏️');
@@ -2960,7 +3196,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             // (o pedido duplicado não infla o relatório).
             var dupH = appState.history.some(function(h){ return h.meal === meal && h.date === oDate && samePerson(h.name, o.name); });
             if(dupH) return;
-            appState.history.push({ id: o.id, name: o.name, dish: o.dish, sides: o.sides||[], size: o.size||"", obs: o.obs||"", meal: meal, date: oDate, team: teamOf(o.name), house: (Object.prototype.hasOwnProperty.call(o, "house") ? (o.house || "") : houseOf(o.name)), kind: o.kind || "marmita", noBeans: !!o.noBeans, createdAt: o.createdAt || new Date().toISOString() });
+            appState.history.push({ id: o.id, name: o.name, dish: o.dish, sides: o.sides||[], size: o.size||"", obs: o.obs||"", meal: meal, date: oDate, team: teamOf(o.name), house: meal === "janta" ? (Object.prototype.hasOwnProperty.call(o, "house") ? (o.house || "") : houseOf(o.name)) : "", kind: o.kind || "marmita", noBeans: !!o.noBeans, createdAt: o.createdAt || new Date().toISOString() });
             if(o.id) seen[o.id]=true;
           });
         }
@@ -3036,7 +3272,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           // Pedidos atuais (ainda não arquivados) também contam
           ["cafe","almoco","janta"].forEach(function(meal){
             (appState.orders[meal] || []).forEach(function(o){
-              if(!all.some(function(h){ return h.id === o.id; })) all.push({ id: o.id, name: o.name, dish: o.dish, meal: meal, date: orderDayStr(o) || appState.date, team: teamOf(o.name), house: (Object.prototype.hasOwnProperty.call(o, "house") ? (o.house || "") : houseOf(o.name)), kind: o.kind || "marmita", noBeans: !!o.noBeans, createdAt: o.createdAt || "" });
+              if(!all.some(function(h){ return h.id === o.id; })) all.push({ id: o.id, name: o.name, dish: o.dish, meal: meal, date: orderDayStr(o) || appState.date, team: teamOf(o.name), house: meal === "janta" ? (Object.prototype.hasOwnProperty.call(o, "house") ? (o.house || "") : houseOf(o.name)) : "", kind: o.kind || "marmita", noBeans: !!o.noBeans, createdAt: o.createdAt || "" });
             });
           });
           return all.filter(function(o){ var d = parseBRDate(o.date); return d && d >= r.start && d <= r.end; });
@@ -3091,7 +3327,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             byDish[o.dish] = (byDish[o.dish]||0)+1;
             byMeal[o.meal] = (byMeal[o.meal]||0)+1;
             var tm = teamOf(o.name) || o.team || 'Sem equipe'; byTeam[tm] = (byTeam[tm]||0)+1;
-            var hs = entryHouse(o); byHouse[hs] = (byHouse[hs]||0)+1;
+            if(o.meal === 'janta'){ var hs = entryHouse(o); byHouse[hs] = (byHouse[hs]||0)+1; }
             byDay[o.date] = (byDay[o.date]||0)+1;
           });
           var prev = prevTotalsForRange(r.key);
@@ -3107,7 +3343,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             + '<div><p class="text-xs font-bold text-slate-500 mt-2 mb-1">Por refeição</p>' + rows(Object.keys(byMeal).reduce(function(a,k){ a[mealNames[k]||k]=byMeal[k]; return a; }, {})) + '</div>'
             + '<div><p class="text-xs font-bold text-slate-500 mt-2 mb-1">Por prato</p>' + rows(byDish) + '</div>'
             + '<div><p class="text-xs font-bold text-slate-500 mt-2 mb-1">Por equipe</p>' + rows(byTeam) + '</div>'
-            + '<div><p class="text-xs font-bold text-slate-500 mt-2 mb-1">Por casa</p>' + rows(byHouse) + '</div>'
+            + (Object.keys(byHouse).length ? '<div><p class="text-xs font-bold text-slate-500 mt-2 mb-1">Por casa (só janta)</p>' + rows(byHouse) + '</div>' : '')
             + '<div><p class="text-xs font-bold text-slate-500 mt-2 mb-1">Por dia</p>' + rows(byDay) + '</div>';
           var lines = ['*RELATÓRIO DE REFEIÇÕES — ' + r.label + '*', '', 'Total de marmitas: ' + list.length];
           if(prev.total > 0){
@@ -3124,8 +3360,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           Object.keys(byDish).sort(function(a,b){ return byDish[b]-byDish[a]; }).forEach(function(k){ lines.push('- ' + k + ': ' + byDish[k]); });
           lines.push('', 'Por equipe:');
           Object.keys(byTeam).forEach(function(k){ lines.push('- ' + k + ': ' + byTeam[k]); });
-          lines.push('', 'Por casa:');
-          Object.keys(byHouse).forEach(function(k){ lines.push('- ' + k + ': ' + byHouse[k]); });
+          if(Object.keys(byHouse).length){
+            lines.push('', 'Por casa (só janta):');
+            Object.keys(byHouse).forEach(function(k){ lines.push('- ' + k + ': ' + byHouse[k]); });
+          }
           lines.push('', 'Por dia:');
           Object.keys(byDay).sort().forEach(function(k){ lines.push('- ' + k + ': ' + byDay[k]); });
           document.getElementById('periodReportText').value = lines.join('\n');
@@ -3148,8 +3386,62 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             .catch(function(){ document.getElementById('reportDriveStatus').textContent = 'Sem conexão com o Drive agora. Tente de novo.'; });
         }
 
+        /* SEÇÕES RECOLHÍVEIS (setinha): as partes de baixo/configuração
+           começam fechadas (Casas, Relatórios do período) para a tela
+           ficar resumida e acessível; o essencial do pedido (nomes,
+           cardápio, resumo, relatório WhatsApp e pedidos) começa aberto.
+           Aberto/fechado fica lembrado neste aparelho. */
+        var SECTION_STATE_KEY = "refeicoes_secoes_abertas";
+        function sectionStates(){
+          try { return JSON.parse(localStorage.getItem(SECTION_STATE_KEY) || "{}") || {}; } catch(e){ return {}; }
+        }
+        function applySectionState(section, open){
+          var body = section.querySelector(":scope > .section-body");
+          var btn = section.querySelector(":scope > div .section-toggle");
+          if(body) body.classList.toggle("hidden", !open);
+          if(btn){
+            btn.textContent = open ? "▾" : "▸";
+            btn.setAttribute("aria-expanded", open ? "true" : "false");
+            btn.title = open ? "Fechar esta parte" : "Abrir esta parte";
+          }
+          section.setAttribute("data-open", open ? "1" : "0");
+        }
+        function toggleSection(key){
+          var section = document.querySelector('[data-collapse="' + key + '"]');
+          if(!section) return;
+          var open = section.getAttribute("data-open") !== "1";
+          applySectionState(section, open);
+          var states = sectionStates(); states[key] = open;
+          try { localStorage.setItem(SECTION_STATE_KEY, JSON.stringify(states)); } catch(e){}
+        }
+        function setupCollapsibleSections(){
+          var states = sectionStates();
+          document.querySelectorAll("[data-collapse]").forEach(function(section){
+            var key = section.getAttribute("data-collapse");
+            if(!section.querySelector(":scope > .section-body")){
+              var header = section.firstElementChild;
+              if(!header) return;
+              var body = document.createElement("div");
+              body.className = "section-body";
+              while(header.nextSibling) body.appendChild(header.nextSibling);
+              section.appendChild(body);
+              var btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "section-toggle ml-auto shrink-0 w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-base font-black cursor-pointer";
+              btn.setAttribute("aria-label", "Abrir ou fechar esta parte");
+              btn.onclick = function(){ toggleSection(key); };
+              header.appendChild(btn);
+            }
+            var open = Object.prototype.hasOwnProperty.call(states, key)
+              ? !!states[key]
+              : section.getAttribute("data-collapse-default") !== "closed";
+            applySectionState(section, open);
+          });
+        }
+
         function renderAll() {
             pruneStaleOrders();
+            setupCollapsibleSections();
             document.getElementById('menuDateInput').value = appState.date;
             updateTabsUI();
             renderEmployeeSelectorGrid();
@@ -3308,7 +3600,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
               cv.getContext("2d").drawImage(img,0,0,w,h);
               if(!appState.menuPhotos) appState.menuPhotos = { cafe:"", almoco:"", janta:"" };
               appState.menuPhotos[appState.activeMeal] = cv.toDataURL("image/jpeg", 0.8);
-              if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu'); saveState(); showMenuPhotoPreview(); showToast("Foto do cardápio adicionada.");
+              if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu:' + appState.activeMeal); saveState(); try { if (typeof window.__refSbCycle === 'function') window.__refSbCycle(); } catch(e) {} showMenuPhotoPreview(); showToast("Foto do cardápio adicionada.");
             };
             img.src = e.target.result;
           };
@@ -3321,7 +3613,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         }
         function removeMenuPhoto(){
           if(appState.menuPhotos) appState.menuPhotos[appState.activeMeal] = "";
-          if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu'); saveState(); showMenuPhotoPreview(); showToast("Foto do cardápio removida.");
+          if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu:' + appState.activeMeal); saveState(); try { if (typeof window.__refSbCycle === 'function') window.__refSbCycle(); } catch(e) {} showMenuPhotoPreview(); showToast("Foto do cardápio removida.");
         }
         function encodeOrderPayload(obj){
           var s = unescape(encodeURIComponent(JSON.stringify(obj)));
@@ -3335,12 +3627,13 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         function buildOrderLink(){
           var meal = appState.activeMeal;
           var menu = appState.menus[meal] || { dishes: [], sides: [] };
+          var visibleTeams = (appState.teams || []).map(function(tm){ return { name: tm.name, members: (tm.members || []).filter(function(n){ return !isNameDeleted(n); }) }; });
           var payload = { date: todayStr(), meal: meal, dishes: menu.dishes || [], sides: menu.sides || [],
-            employees: allEmployees() || [], teams: appState.teams || [], photo: (appState.menuPhotos && appState.menuPhotos[meal]) || "", cafeDesc: (menu.cafeDesc || ""),
+            employees: allEmployees().filter(function(n){ return !isNameDeleted(n); }), teams: visibleTeams, photo: (appState.menuPhotos && appState.menuPhotos[meal]) || "", cafeDesc: (menu.cafeDesc || ""),
             // Quem não quer feijão e a casa de cada um viajam no link, para a
             // página de pedido já marcar "sem feijão" e a casa da pessoa.
             noBeans: allEmployees().filter(function(n){ return noBeansOf(n); }),
-            houses: (function(){ var m = {}; allEmployees().forEach(function(n){ var h = houseOf(n); if(h) m[n] = h; }); return m; })() };
+            houses: (function(){ var m = {}; if(meal === "janta") allEmployees().forEach(function(n){ var h = houseOf(n); if(h) m[n] = h; }); return m; })() };
           var base = location.origin + location.pathname;
           return base + "?pedido=" + meal + "&v=" + Date.now() + "#m=" + encodeOrderPayload(payload);
         }
@@ -3400,8 +3693,22 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             if(raw){ var rec = JSON.parse(raw); if(rec && rec.name) orderAlreadyNames[normName(rec.name)] = true; }
           } catch(e){}
           renderOrderNames();
-          return fetchServerMealOrders(orderPayload.meal, orderPayload.date).then(function(list){
-            (list || []).forEach(function(o){ if(o && o.name) orderAlreadyNames[normName(o.name)] = true; });
+          var deletedP = Promise.resolve([]);
+          try {
+            deletedP = fetch(SB_URL + "/rest/v1/ref_config?select=chave,valor&chave=like." + encodeURIComponent("v21|nameDel|*"), { headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY } })
+              .then(function(r){ return r.ok ? r.json() : []; }).catch(function(){ return []; });
+          } catch(e){}
+          return Promise.all([fetchServerMealOrders(orderPayload.meal, orderPayload.date), deletedP]).then(function(parts){
+            (parts[0] || []).forEach(function(o){ if(o && o.name) orderAlreadyNames[normName(o.name)] = true; });
+            var deletedKeys = {};
+            (parts[1] || []).forEach(function(row){
+              if(row && row.valor && !row.valor.del) deletedKeys[row.chave.slice("v21|nameDel|".length)] = true;
+            });
+            if(Object.keys(deletedKeys).length && orderPayload.teams){
+              orderPayload.teams = orderPayload.teams.map(function(tm){
+                return { name: tm.name, members: (tm.members || []).filter(function(n){ return !deletedKeys[normName(n)]; }) };
+              });
+            }
             renderOrderNames();
           }).catch(function(){});
         }
@@ -3411,6 +3718,9 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           var payload = null;
           try { var m = location.hash.match(/#m=(.+)$/); if(m) payload = decodeOrderPayload(m[1]); } catch(e){}
           if(!payload) { document.body.innerHTML = "<div style='padding:40px;font-family:sans-serif;text-align:center'>Não foi possível abrir este pedido. Peça para enviarem o link de novo.</div>"; return true; }
+          /* Link de outro dia NUNCA entra no dia novo: pedido de ontem
+             não mistura com hoje e dado de hoje não se perde. */
+          if(payload.date !== todayStr()) { document.body.innerHTML = "<div style='padding:40px;font-family:sans-serif;text-align:center'><h2>Este link é de outro dia (" + escapeHtml(payload.date || "") + ")</h2><p>Peça para enviarem o link de hoje para fazer seu pedido.</p></div>"; return true; }
           orderPayload = payload;
           document.querySelectorAll("body > *:not(#orderPage)").forEach(function(el){ el.style.display = "none"; });
           var page = document.getElementById("orderPage"); page.classList.remove("hidden");
@@ -3620,7 +3930,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
               return ok ? true : sendOrderToDatabase(order);
             });
             Promise.all([toDb, toDrive]).then(function(res){
-              if(res[0] || res[1]){ confirmOrder(); return; }
+              /* Só confirma quando o BANCO aceitou: a reserva (Drive)
+                 não devolve confirmação legível, então não pode virar
+                 "pedido registrado" sem estar salvo de verdade. */
+              if(res[0]){ confirmOrder(); return; }
               // Sem internet: guarda na fila deste aparelho e NÃO marca
               // como enviado — a pessoa pode tentar de novo com o mesmo id.
               queuePublicOrder(order);
@@ -3738,14 +4051,22 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
       });
       Object.keys(appState.peopleMeta||{}).forEach(function(k){
         var m=appState.peopleMeta[k]||{};
-        out["people|"+k]={type:"people",key:k,data:{key:k,house:m.house||"",phone:m.phone||"",noBeans:!!m.noBeans}};
+        out["people|"+k]={type:"people",key:k,data:{key:k,house:m.house||"",phone:m.phone||"",noBeans:!!m.noBeans,distinctFrom:m.distinctFrom||""}};
       });
       (appState.houses||[]).forEach(function(h,i){
         out["house|"+h]={type:"house",key:h,data:{name:h,ordem:i}};
       });
       ["cafe","almoco","janta"].forEach(function(meal){
         var m=(appState.menus&&appState.menus[meal])||{};
-        out["menu|"+meal]={type:"menu",key:meal,data:{meal:meal,dishes:m.dishes||[],sides:m.sides||[],
+        var dishes=m.dishes||[];
+        /* Cardapio vazio NUNCA sobe: aparelho sem cardapio nao pode
+           apagar o cardapio oficial do banco. Registro proprio por
+           refeicao E data de hoje: cardapio de outro dia nao entra
+           no dia novo, e o de hoje desce oficial ao abrir. */
+        var hasMenu = meal==="cafe" ? !!(m.standardDesc||dishes.length) : dishes.length>0;
+        if(!hasMenu) return;
+        var mkey=meal+"|"+todayStr();
+        out["menu|"+mkey]={type:"menu",key:mkey,data:{meal:meal,date:todayStr(),dishes:dishes,sides:m.sides||[],
           standardDesc:m.standardDesc||"",cafeDesc:m.cafeDesc||"",
           photo:(appState.menuPhotos&&appState.menuPhotos[meal])||""}};
       });
@@ -3759,7 +4080,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
     function canPush(recKey,rec,meta){
       if(rec.type==="order"||rec.type==="history"||rec.type==="nameDel") return true;
       if(meta.map[recKey]) return true;
-      return !!loadDirty()[rec.type];
+      var dirty=loadDirty();
+      if(dirty[rec.type]) return true;
+      if(rec.type==="menu"&&rec.data&&dirty["menu:"+rec.data.meal]) return true;
+      return false;
     }
     function enqueue(recKey,op){
       var o=loadOutbox();
@@ -3831,6 +4155,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
       }catch(e){}
     }
     function flush(){
+      loadDirtySnapshot=loadDirty();
       var items=loadOutbox().slice();
       if(!items.length) return Promise.resolve(true);
       var recs=localRecords(),meta=loadMeta(),tombs=loadTombs();
@@ -3863,8 +4188,23 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           });
         });
       });
-      return chain;
+      return chain.then(function(ok){
+        if(ok){
+          /* Edicao explicita que ja subiu nao fica "suja" para sempre:
+             sem isso, aparelho desatualizado reempurrava cardapio/
+             equipe velhos por cima do oficial dias depois. */
+          try{
+            var dirtyNow=loadDirty(),dirtyBefore=loadDirtySnapshot||{};
+            Object.keys(dirtyBefore).forEach(function(k){
+              if(dirtyNow[k]===dirtyBefore[k]) delete dirtyNow[k];
+            });
+            lsSet(DIRTY_KEY,dirtyNow);
+          }catch(e){}
+        }
+        return ok;
+      });
     }
+    var loadDirtySnapshot=null;
     function removeLocal(type,key){
       if(type==="order"){
         ["cafe","almoco","janta"].forEach(function(meal){
@@ -3940,8 +4280,8 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
       }
       if(type==="people"){
         if(!appState.peopleMeta) appState.peopleMeta={};
-        if(!data.house&&!data.phone&&!data.noBeans) delete appState.peopleMeta[key];
-        else appState.peopleMeta[key]={house:data.house||"",phone:data.phone||"",noBeans:!!data.noBeans};
+        if(!data.house&&!data.phone&&!data.noBeans&&!data.distinctFrom) delete appState.peopleMeta[key];
+        else appState.peopleMeta[key]={house:data.house||"",phone:data.phone||"",noBeans:!!data.noBeans,distinctFrom:data.distinctFrom||""};
         return true;
       }
       if(type==="house"){
@@ -3950,11 +4290,23 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         return true;
       }
       if(type==="menu"){
+        var mealKey=String(key).split("|")[0];
+        var menuDate=data.date||String(key).split("|")[1]||"";
+        /* Cardapio de outro dia nao entra no dia novo. Registro antigo
+           sem data (v21) so vale se for de hoje — conferido no pull
+           pelo carimbo; aqui, data explicita diferente de hoje fora. */
+        if(menuDate&&menuDate!==todayStr()) return false;
+        var incomingDishes=data.dishes||[];
+        var incomingHas = mealKey==="cafe" ? !!(data.standardDesc||incomingDishes.length) : incomingDishes.length>0;
+        var localMenu=(appState.menus&&appState.menus[mealKey])||{};
+        var localHas = mealKey==="cafe" ? !!(localMenu.standardDesc||(localMenu.dishes||[]).length) : (localMenu.dishes||[]).length>0;
+        /* Cardapio vazio de outro aparelho nunca apaga o oficial. */
+        if(!incomingHas&&localHas) return false;
         if(!appState.menus) appState.menus={};
         if(!appState.menuPhotos) appState.menuPhotos={};
-        appState.menus[key]={dishes:data.dishes||[],sides:data.sides||[],
+        appState.menus[mealKey]={dishes:incomingDishes,sides:data.sides||[],
           standardDesc:data.standardDesc||"",cafeDesc:data.cafeDesc||""};
-        appState.menuPhotos[key]=data.photo||"";
+        appState.menuPhotos[mealKey]=data.photo||"";
         return true;
       }
       if(type==="prev"){
@@ -3985,7 +4337,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             var rk=row.chave.slice(4),valor=row.valor||{};
             var parts=rk.split("|"),type=parts[0],key=parts.slice(1).join("|");
             var base=meta.map[rk],remoteU=valor.u||"",isPend=!!pend[rk];
-            var dirtyAt=dirty[type]||"";
+            var dirtyAt=dirty[type]||dirty[type+":"+String(key).split("|")[0]]||"";
             if(isPend&&dirtyAt&&dirtyAt>remoteU) return;
             if(isPend&&!base&&!valor.del) return;
             if(base&&base.u&&remoteU&&remoteU<=base.u&&!!valor.del===!!base.del){
@@ -3999,6 +4351,13 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             if(type==="nameDel"&&!valor.del){
               nameDels.push({key:key,u:remoteU,rk:rk});
               meta.map[rk]={h:hash(valor.d||{}),u:remoteU,del:false}; return;
+            }
+            if(type==="menu"&&!valor.del&&valor.d&&!valor.d.date&&String(key).indexOf("|")<0){
+              /* Registro antigo de cardapio sem data: so desce se foi
+                 gravado hoje; cardapio de ontem nao entra no dia novo. */
+              var uDate=remoteU?new Date(remoteU):null;
+              var uStr=uDate&&!isNaN(uDate.getTime())?String(uDate.getDate()).padStart(2,"0")+"/"+String(uDate.getMonth()+1).padStart(2,"0")+"/"+uDate.getFullYear():"";
+              if(uStr!==todayStr()) return;
             }
             if(valor.del){
               removeLocal(type,key); changed=true;
