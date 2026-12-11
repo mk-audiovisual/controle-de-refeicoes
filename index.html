@@ -3,6 +3,79 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
+<!-- REPÓRTER DE ERROS — Central MK (tabela erros_mk no Supabase): avisa a Central quando algo quebra neste aplicativo. Não mostra nada na tela e nunca trava o aplicativo. -->
+<script>
+(function () {
+  try {
+    if (window.__mkReporterErros) return;
+    window.__mkReporterErros = true;
+    var SISTEMA = "refeicoes";
+    var SB_URL = "https://pxgseazqbdsiqinrosio.supabase.co";
+    var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4Z3NlYXpxYmRzaXFpbnJvc2lvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MTMwNzksImV4cCI6MjExMjQ4OTA3OX0.D00byY4-gl_cq_DErYjOj2E335kQTkjDSz4e8VXgTPo";
+    var enviados = 0;
+    var ultimos = {};
+    function texto(v) {
+      try {
+        if (v === null || v === undefined) return "";
+        if (typeof v === "string") return v;
+        if (v && v.message) return String(v.message);
+        return String(v);
+      } catch (e) { return ""; }
+    }
+    function loginAtual() {
+      try {
+        var s = JSON.parse(localStorage.getItem("mk-sessao-" + SISTEMA) || "null");
+        if (s && s.login && (!s.exp || Date.now() < s.exp)) return String(s.login);
+      } catch (e) {}
+      return null;
+    }
+    function mkReportarErro(mensagem, detalhe) {
+      try {
+        mensagem = texto(mensagem).slice(0, 500);
+        if (!mensagem) mensagem = "Erro sem mensagem";
+        detalhe = texto(detalhe).slice(0, 2000);
+        /* Ignora erro do proprio reporter, para nao entrar em laco. */
+        if (detalhe.indexOf("mkReportarErro") !== -1 || mensagem.indexOf("erros_mk") !== -1) return;
+        var agora = Date.now();
+        var chave = "m:" + mensagem;
+        if (ultimos[chave] && agora - ultimos[chave] < 60000) return;
+        if (enviados >= 20) return;
+        ultimos[chave] = agora;
+        enviados++;
+        var corpo = {
+          sistema: SISTEMA,
+          login: loginAtual(),
+          mensagem: mensagem,
+          detalhe: detalhe || null,
+          pagina: (window.location && window.location.href) || null
+        };
+        var p = fetch(SB_URL + "/rest/v1/erros_mk", {
+          method: "POST",
+          keepalive: true,
+          headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json", "Prefer": "return=minimal" },
+          body: JSON.stringify(corpo)
+        });
+        if (p && p.catch) p.catch(function () {});
+      } catch (e) {}
+    }
+    window.addEventListener("error", function (ev) {
+      try {
+        var erro = ev && ev.error;
+        var msg = (ev && ev.message) || texto(erro);
+        var det = (erro && erro.stack) || ((ev && ev.filename) ? (ev.filename + ":" + (ev.lineno || "") + ":" + (ev.colno || "")) : "");
+        mkReportarErro(msg, det);
+      } catch (e) {}
+    });
+    window.addEventListener("unhandledrejection", function (ev) {
+      try {
+        var r = ev && ev.reason;
+        mkReportarErro(texto(r) || "Promessa rejeitada sem mensagem", (r && r.stack) || texto(r));
+      } catch (e) {}
+    });
+  } catch (e) {}
+})();
+</script>
+
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0f172a">
