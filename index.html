@@ -752,20 +752,46 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 <div class="flex items-center justify-between gap-2 mb-3">
                     <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
                         <span>📈</span>
-                        <span>Relatórios — Mês / Quinzena</span>
+                        <span>Relatórios — Semana / Quinzena / Mês</span>
                     </h2>
                     <span id="reportPeriodLabel" class="px-3 py-1 rounded-full bg-indigo-100 text-indigo-800 text-xs font-extrabold"></span>
                 </div>
                 <p class="text-xs text-slate-500 mb-3">Conferência de tudo que foi pedido no período. Os pedidos vão para o histórico quando você limpa a refeição — nada se perde.</p>
                 <div class="flex flex-wrap gap-2 mb-3">
+                    <button type="button" onclick="setReportPeriod('semana')" id="rp-semana" class="px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 cursor-pointer">Semana</button>
                     <button type="button" onclick="setReportPeriod('quinzena1')" id="rp-quinzena1" class="px-3 py-1.5 rounded-full text-xs font-bold bg-indigo-600 text-white cursor-pointer">Quinzena 1–15</button>
                     <button type="button" onclick="setReportPeriod('quinzena2')" id="rp-quinzena2" class="px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 cursor-pointer">Quinzena 16–fim</button>
                     <button type="button" onclick="setReportPeriod('mes')" id="rp-mes" class="px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 cursor-pointer">Mês atual</button>
                     <button type="button" onclick="setReportPeriod('mesAnterior')" id="rp-mesAnterior" class="px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 cursor-pointer">Mês passado</button>
+                    <button type="button" onclick="setReportPeriod('personalizado')" id="rp-personalizado" class="px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 cursor-pointer">Personalizado</button>
                 </div>
+                <div id="reportCustomDates" class="hidden grid-cols-2 gap-2 mb-3">
+                    <label class="block"><span class="text-[11px] font-bold text-slate-600">De</span>
+                    <input id="reportStartDate" type="date" onchange="renderPeriodReport()" class="bg-white text-slate-800 w-full mt-0.5 p-2 rounded-xl border border-slate-300 text-sm font-bold outline-none"></label>
+                    <label class="block"><span class="text-[11px] font-bold text-slate-600">Até</span>
+                    <input id="reportEndDate" type="date" onchange="renderPeriodReport()" class="bg-white text-slate-800 w-full mt-0.5 p-2 rounded-xl border border-slate-300 text-sm font-bold outline-none"></label>
+                </div>
+                <div id="reportTotalsCards" class="grid grid-cols-4 gap-2 mb-3"></div>
+                <div id="reportChart" class="mb-3"></div>
+                <div id="reportByDate" class="mb-3 overflow-x-auto"></div>
+                <div id="reportByPerson" class="mb-3 overflow-x-auto"></div>
                 <div id="periodReportContainer" class="space-y-2 text-sm"></div>
                 <textarea id="periodReportText" rows="8" readonly
                     class="w-full mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-700 focus:outline-none custom-scrollbar leading-relaxed"></textarea>
+                <div class="grid grid-cols-3 gap-2.5 mt-3">
+                    <button type="button" onclick="downloadChefReportPdf()"
+                        class="py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5 cursor-pointer">
+                        <span>📄</span><span>Baixar PDF p/ chefia</span>
+                    </button>
+                    <button type="button" onclick="shareChefReport()"
+                        class="py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5 cursor-pointer">
+                        <span>📤</span><span>Compartilhar</span>
+                    </button>
+                    <button type="button" onclick="copyChefReport()"
+                        class="py-2.5 px-3 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5 cursor-pointer">
+                        <span>📋</span><span>Copiar resumo</span>
+                    </button>
+                </div>
                 <div class="grid grid-cols-2 gap-2.5 mt-3">
                     <button type="button" onclick="sendPeriodReportWhatsApp()"
                         class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5 cursor-pointer">
@@ -3344,7 +3370,9 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           var y = now.getFullYear(), m = now.getMonth();
           if(reportPeriod === 'mesAnterior'){ m -= 1; if(m < 0){ m = 11; y -= 1; } }
           var start, end, label;
-          if(reportPeriod === 'quinzena1'){ start = new Date(y, m, 1); end = new Date(y, m, 15, 23, 59, 59); label = '01 a 15/' + String(m+1).padStart(2,'0') + '/' + y; }
+          if(reportPeriod === 'semana'){ var dow = (now.getDay() + 6) % 7; start = new Date(y, m, now.getDate() - dow); end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6, 23, 59, 59); label = 'Semana ' + String(start.getDate()).padStart(2,'0') + '/' + String(start.getMonth()+1).padStart(2,'0') + ' a ' + String(end.getDate()).padStart(2,'0') + '/' + String(end.getMonth()+1).padStart(2,'0') + '/' + end.getFullYear(); return { start: start, end: end, label: label, key: 'semana-' + start.getFullYear() + '-' + String(start.getMonth()+1).padStart(2,'0') + '-' + String(start.getDate()).padStart(2,'0') }; }
+          else if(reportPeriod === 'personalizado'){ var si = document.getElementById('reportStartDate'), ei = document.getElementById('reportEndDate'); var sv = si && si.value ? si.value.split('-') : null, ev = ei && ei.value ? ei.value.split('-') : null; start = sv ? new Date(+sv[0], +sv[1]-1, +sv[2]) : new Date(y, m, 1); end = ev ? new Date(+ev[0], +ev[1]-1, +ev[2], 23, 59, 59) : new Date(y, m+1, 0, 23, 59, 59); if(end < start){ var tmp = start; start = new Date(end.getFullYear(), end.getMonth(), end.getDate()); end = new Date(tmp.getFullYear(), tmp.getMonth(), tmp.getDate(), 23, 59, 59); } label = String(start.getDate()).padStart(2,'0') + '/' + String(start.getMonth()+1).padStart(2,'0') + '/' + start.getFullYear() + ' a ' + String(end.getDate()).padStart(2,'0') + '/' + String(end.getMonth()+1).padStart(2,'0') + '/' + end.getFullYear(); return { start: start, end: end, label: label, key: 'custom-' + label }; }
+          else if(reportPeriod === 'quinzena1'){ start = new Date(y, m, 1); end = new Date(y, m, 15, 23, 59, 59); label = '01 a 15/' + String(m+1).padStart(2,'0') + '/' + y; }
           else if(reportPeriod === 'quinzena2'){ start = new Date(y, m, 16); end = new Date(y, m+1, 0, 23, 59, 59); label = '16 a ' + end.getDate() + '/' + String(m+1).padStart(2,'0') + '/' + y; }
           else { start = new Date(y, m, 1); end = new Date(y, m+1, 0, 23, 59, 59); label = 'Mês ' + String(m+1).padStart(2,'0') + '/' + y; }
           return { start: start, end: end, label: label, key: y + '-' + String(m+1).padStart(2,'0') };
@@ -3390,15 +3418,189 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           renderPeriodReport();
           showToast("Quantidades anteriores salvas. O relatório do mês já soma elas.", "⚙️");
         }
+
+        /* RELATORIO_CHEFIA_START — código novo e isolado (só relatório):
+           agrega hoje + histórico arquivado, monta gráfico/tabelas e o
+           PDF no aparelho, sem biblioteca externa. Não toca em pedidos,
+           link, equipes, casas nem restaurante. */
+        function aggregateChefReport(list){
+          var totals = { cafe: 0, almoco: 0, janta: 0, total: 0 };
+          var byDateMap = {}, byPersonMap = {};
+          (list || []).forEach(function(o){
+            var meal = (o.meal === 'cafe' || o.meal === 'janta') ? o.meal : 'almoco';
+            totals[meal]++; totals.total++;
+            var date = o.date || '';
+            if(!byDateMap[date]) byDateMap[date] = { date: date, cafe: 0, almoco: 0, janta: 0, total: 0 };
+            byDateMap[date][meal]++; byDateMap[date].total++;
+            var name = (o.name || 'Sem nome').trim() || 'Sem nome';
+            if(!byPersonMap[name]) byPersonMap[name] = { name: name, cafe: 0, almoco: 0, janta: 0, total: 0 };
+            byPersonMap[name][meal]++; byPersonMap[name].total++;
+          });
+          function dateVal(d){ var p = (d || '').split('/'); return p.length === 3 ? (+p[2]) * 10000 + (+p[1]) * 100 + (+p[0]) : 0; }
+          var weekDays = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+          var byDate = Object.keys(byDateMap).map(function(k){ return byDateMap[k]; }).sort(function(a,b){ return dateVal(a.date) - dateVal(b.date); });
+          byDate.forEach(function(d){ var dt = parseBRDate(d.date); d.weekday = dt ? weekDays[dt.getDay()] : ''; });
+          var byPerson = Object.keys(byPersonMap).map(function(k){ return byPersonMap[k]; }).sort(function(a,b){ return b.total - a.total || a.name.localeCompare(b.name); });
+          return { totals: totals, byDate: byDate, byPerson: byPerson };
+        }
+        function chefReportSummaryText(label, agg, prev){
+          var t = agg.totals;
+          var lines = ['*RELATÓRIO DE REFEIÇÕES — ' + label + '*', '',
+            '☕ Café da manhã: ' + t.cafe, '🍱 Almoço (marmitas): ' + t.almoco,
+            '🌙 Janta / café da noite: ' + t.janta, '*TOTAL: ' + t.total + '*'];
+          if(prev && prev.total > 0) lines.push('Quantidades anteriores (antes do sistema): ' + prev.total, '*TOTAL GERAL: ' + (t.total + prev.total) + '*');
+          lines.push('', 'Por data:');
+          agg.byDate.forEach(function(d){ lines.push('- ' + d.date + ' (' + d.weekday + '): café ' + d.cafe + ' · almoço ' + d.almoco + ' · janta ' + d.janta + ' · total ' + d.total); });
+          lines.push('', 'Por pessoa (almoço + janta = total):');
+          agg.byPerson.forEach(function(p){ lines.push('- ' + p.name + ': ' + p.almoco + ' + ' + p.janta + (p.cafe ? ' + café ' + p.cafe : '') + ' = ' + p.total); });
+          return lines.join('\n');
+        }
+        function renderChefReportSections(agg){
+          var cards = document.getElementById('reportTotalsCards');
+          if(cards){
+            var t = agg.totals;
+            function card(icon, label, val, cls){ return '<div class="rounded-xl ' + cls + ' p-2 text-center"><div class="text-base">' + icon + '</div><div class="text-lg font-extrabold leading-none">' + val + '</div><div class="text-[10px] font-bold opacity-80">' + label + '</div></div>'; }
+            cards.innerHTML = card('☕','Café',t.cafe,'bg-amber-100 text-amber-900') + card('🍱','Almoço',t.almoco,'bg-emerald-100 text-emerald-900') + card('🌙','Janta',t.janta,'bg-indigo-100 text-indigo-900') + card('🧾','Total',t.total,'bg-slate-800 text-white');
+          }
+          var chart = document.getElementById('reportChart');
+          if(chart){
+            if(!agg.byDate.length){ chart.innerHTML = ''; }
+            else {
+              var max = Math.max.apply(null, agg.byDate.map(function(d){ return d.total; }).concat([1]));
+              chart.innerHTML = '<p class="text-xs font-bold text-slate-500 mb-1">📊 Refeições por dia</p>' + agg.byDate.map(function(d){
+                function seg(v, cls){ return v ? '<div class="' + cls + ' h-full" style="width:' + (v / max * 100) + '%" title="' + v + '"></div>' : ''; }
+                return '<div class="flex items-center gap-2 text-[11px] mb-1"><span class="w-20 shrink-0 font-bold text-slate-600">' + escapeHtml(d.date.slice(0,5)) + ' ' + escapeHtml(d.weekday.slice(0,3)) + '</span><div class="flex-1 h-4 rounded bg-slate-100 overflow-hidden flex">' + seg(d.cafe,'bg-amber-400') + seg(d.almoco,'bg-emerald-500') + seg(d.janta,'bg-indigo-500') + '</div><b class="w-8 text-right">' + d.total + '</b></div>';
+              }).join('') + '<p class="text-[10px] text-slate-400">🟨 café &nbsp; 🟩 almoço &nbsp; 🟦 janta</p>';
+            }
+          }
+          var bd = document.getElementById('reportByDate');
+          if(bd){
+            bd.innerHTML = agg.byDate.length ? '<p class="text-xs font-bold text-slate-500 mb-1">📅 Por data</p><table class="w-full text-xs"><thead><tr class="text-left text-slate-500"><th class="py-1">Data</th><th>Dia</th><th class="text-right">Café</th><th class="text-right">Almoço</th><th class="text-right">Janta</th><th class="text-right">Total</th></tr></thead><tbody>'
+              + agg.byDate.map(function(d){ return '<tr class="border-t border-slate-100"><td class="py-1 font-bold">' + escapeHtml(d.date) + '</td><td>' + escapeHtml(d.weekday) + '</td><td class="text-right">' + d.cafe + '</td><td class="text-right">' + d.almoco + '</td><td class="text-right">' + d.janta + '</td><td class="text-right font-extrabold">' + d.total + '</td></tr>'; }).join('')
+              + '</tbody></table>' : '';
+          }
+          var bp = document.getElementById('reportByPerson');
+          if(bp){
+            bp.innerHTML = agg.byPerson.length ? '<p class="text-xs font-bold text-slate-500 mb-1">👥 Por pessoa</p><table class="w-full text-xs"><thead><tr class="text-left text-slate-500"><th class="py-1">Pessoa</th><th class="text-right">Café</th><th class="text-right">Almoço</th><th class="text-right">Janta</th><th class="text-right">Total</th></tr></thead><tbody>'
+              + agg.byPerson.map(function(p){ return '<tr class="border-t border-slate-100"><td class="py-1 font-bold">' + escapeHtml(p.name) + '</td><td class="text-right">' + p.cafe + '</td><td class="text-right">' + p.almoco + '</td><td class="text-right">' + p.janta + '</td><td class="text-right font-extrabold">' + p.total + '</td></tr>'; }).join('')
+              + '</tbody></table>' : '';
+          }
+        }
+        function buildChefReportPdf(label, agg, prev){
+          function clean(t){ return String(t == null ? '' : t).replace(/[^\x20-\x7E\xA0-\xFF]/g, ''); }
+          function esc(t){ return clean(t).replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)'); }
+          var pages = [], cur = [];
+          function line(txt, size, bold, gap, color){ cur.push({ t: txt, s: size || 10, b: !!bold, g: gap == null ? 14 : gap, c: color || '0 0 0' }); }
+          function newPage(){ pages.push(cur); cur = []; }
+          var t = agg.totals;
+          line('RELATORIO DE REFEICOES', 20, true, 24, '0.12 0.16 0.35');
+          line('Controle de Refeicoes — periodo: ' + label, 11, false, 20, '0.35 0.35 0.4');
+          line('Cafe da manha: ' + t.cafe + '    Almoco (marmitas): ' + t.almoco + '    Janta: ' + t.janta, 12, true, 16);
+          line('TOTAL GERAL DO PERIODO: ' + t.total + (prev && prev.total > 0 ? '  (+ ' + prev.total + ' anteriores = ' + (t.total + prev.total) + ')' : ''), 13, true, 22, '0.05 0.45 0.25');
+          line('Refeicoes por dia', 13, true, 18, '0.12 0.16 0.35');
+          var max = Math.max.apply(null, agg.byDate.map(function(d){ return d.total; }).concat([1]));
+          agg.byDate.forEach(function(d){ cur.push({ bar: d, max: max, g: 15 }); });
+          line('', 10, false, 8);
+          line('Por data', 13, true, 17, '0.12 0.16 0.35');
+          line('Data        Dia          Cafe   Almoco   Janta   Total', 10, true, 14);
+          agg.byDate.forEach(function(d){
+            line(d.date + '  ' + (d.weekday + '          ').slice(0,10) + '  ' + String(d.cafe).padStart(4) + '   ' + String(d.almoco).padStart(6) + '   ' + String(d.janta).padStart(5) + '   ' + String(d.total).padStart(5), 10, false, 13);
+            if(cur.length > 46) newPage();
+          });
+          line('', 10, false, 8);
+          line('Por pessoa (cafe / almoco / janta = total)', 13, true, 17, '0.12 0.16 0.35');
+          agg.byPerson.forEach(function(p){
+            line((p.name + '                                ').slice(0,32) + ' ' + String(p.cafe).padStart(3) + ' / ' + String(p.almoco).padStart(3) + ' / ' + String(p.janta).padStart(3) + ' = ' + p.total, 10, false, 13);
+            if(cur.length > 46) newPage();
+          });
+          line('', 10, false, 10);
+          line('Gerado pelo Controle de Refeicoes. Desenvolvedor: Claudinho Maceio.', 8, false, 12, '0.5 0.5 0.55');
+          newPage();
+          var objects = [];
+          function addObj(body){ objects.push(body); return objects.length; }
+          var fontId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+          var fontBId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+          var pageIds = [];
+          pages.forEach(function(items){
+            var stream = '0.12 0.16 0.35 rg 0 800 595 42 re f\n';
+            var y = 778;
+            items.forEach(function(it){
+              y -= it.g;
+              if(it.bar){
+                var d = it.bar, x = 150, w = 330;
+                stream += 'BT /F1 9 Tf 0 0 0 rg 40 ' + y + ' Td (' + esc(d.date.slice(0,5) + ' ' + d.weekday.slice(0,3)) + ') Tj ET\n';
+                var segs = [[d.cafe,'0.96 0.72 0.20'],[d.almoco,'0.10 0.65 0.35'],[d.janta,'0.30 0.35 0.85']];
+                segs.forEach(function(sg){ if(sg[0]){ var sw = Math.max(2, sg[0] / it.max * w); stream += sg[1] + ' rg ' + x.toFixed(1) + ' ' + (y - 1) + ' ' + sw.toFixed(1) + ' 9 re f\n'; x += sw; } });
+                stream += 'BT /F2 9 Tf 0 0 0 rg ' + (x + 6).toFixed(1) + ' ' + y + ' Td (' + d.total + ') Tj ET\n';
+              } else if(it.t) {
+                stream += 'BT /' + (it.b ? 'F2' : 'F1') + ' ' + it.s + ' Tf ' + it.c + ' rg 40 ' + y + ' Td (' + esc(it.t) + ') Tj ET\n';
+              }
+            });
+            var contentId = addObj('<< /Length ' + stream.length + ' >>\nstream\n' + stream + 'endstream');
+            pageIds.push(addObj('<< /Type /Page /Parent PAGES_ID 0 R /MediaBox [0 0 595 842] /Contents ' + contentId + ' 0 R /Resources << /Font << /F1 ' + fontId + ' 0 R /F2 ' + fontBId + ' 0 R >> >> >>'));
+          });
+          var pagesId = addObj('<< /Type /Pages /Kids [' + pageIds.map(function(id){ return id + ' 0 R'; }).join(' ') + '] /Count ' + pageIds.length + ' >>');
+          objects = objects.map(function(o){ return o.replace('PAGES_ID', pagesId); });
+          var catalogId = addObj('<< /Type /Catalog /Pages ' + pagesId + ' 0 R >>');
+          var pdf = '%PDF-1.4\n', offsets = [0];
+          objects.forEach(function(body, i){ offsets.push(pdf.length); pdf += (i + 1) + ' 0 obj\n' + body + '\nendobj\n'; });
+          var xref = pdf.length;
+          pdf += 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
+          for(var i = 1; i <= objects.length; i++) pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+          pdf += 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root ' + catalogId + ' 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+          var bytes = new Uint8Array(pdf.length);
+          for(var j = 0; j < pdf.length; j++) bytes[j] = pdf.charCodeAt(j) & 0xFF;
+          return bytes;
+        }
+        function chefReportData(){
+          var r = reportRange();
+          var agg = aggregateChefReport(reportOrders());
+          return { range: r, agg: agg, prev: prevTotalsForRange(r.key) };
+        }
+        function downloadChefReportPdf(){
+          try {
+            var d = chefReportData();
+            var bytes = buildChefReportPdf(d.range.label, d.agg, d.prev);
+            var blob = new Blob([bytes], { type: 'application/pdf' });
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'relatorio-refeicoes-' + d.range.key + '.pdf';
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+            showToast('PDF do relatório baixado!', '📄');
+          } catch(e){ showToast('Não consegui gerar o PDF agora.', '⚠️'); }
+        }
+        function copyChefReport(){
+          var d = chefReportData();
+          var text = chefReportSummaryText(d.range.label, d.agg, d.prev);
+          if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function(){ showToast('Resumo copiado!', '📋'); });
+          else { document.getElementById('periodReportText').value = text; showToast('Resumo na caixa de texto abaixo.', '📋'); }
+        }
+        function shareChefReport(){
+          var d = chefReportData();
+          var text = chefReportSummaryText(d.range.label, d.agg, d.prev);
+          try {
+            var bytes = buildChefReportPdf(d.range.label, d.agg, d.prev);
+            var file = new File([bytes], 'relatorio-refeicoes-' + d.range.key + '.pdf', { type: 'application/pdf' });
+            if(navigator.canShare && navigator.canShare({ files: [file] })){ navigator.share({ files: [file], title: 'Relatório de Refeições', text: text }); return; }
+          } catch(e){}
+          if(navigator.share){ navigator.share({ title: 'Relatório de Refeições', text: text }); return; }
+          copyChefReport();
+        }
+        /* RELATORIO_CHEFIA_END */
+
         function renderPeriodReport(){
           var r = reportRange();
           var list = reportOrders();
           syncPrevTotalsInputs();
           document.getElementById('reportPeriodLabel').textContent = r.label;
-          ['quinzena1','quinzena2','mes','mesAnterior'].forEach(function(p){
+          ['semana','quinzena1','quinzena2','mes','mesAnterior','personalizado'].forEach(function(p){
             var b = document.getElementById('rp-' + p);
             if(b){ b.className = 'px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer ' + (p === reportPeriod ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'); }
           });
+          var customBox = document.getElementById('reportCustomDates');
+          if(customBox){ customBox.classList.toggle('hidden', reportPeriod !== 'personalizado'); customBox.classList.toggle('grid', reportPeriod === 'personalizado'); }
+          try { renderChefReportSections(aggregateChefReport(list)); } catch(e){}
           var box = document.getElementById('periodReportContainer');
           if(!list.length){
             box.innerHTML = '<p class="text-xs text-slate-500 italic">Nenhum pedido neste período ainda.</p>';
@@ -3450,7 +3652,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           }
           lines.push('', 'Por dia:');
           Object.keys(byDay).sort().forEach(function(k){ lines.push('- ' + k + ': ' + byDay[k]); });
-          document.getElementById('periodReportText').value = lines.join('\n');
+          document.getElementById('periodReportText').value = lines.join('\n') + '\n\n' + chefReportSummaryText(r.label, aggregateChefReport(list), prev);
         }
         function sendPeriodReportWhatsApp(){
           var text = document.getElementById('periodReportText').value;
