@@ -2448,6 +2448,18 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           syncEmployeesFromTeams();
         }
         function openEmployeesModal() {
+            /* Guarda as equipes do banco: se este aparelho estiver com
+               lista velha, salvar nao pode apagar equipe que so existe
+               no banco (foi assim que equipes somem ao fechar/abrir). */
+            window._remoteTeamsCache = null;
+            try {
+              if (typeof SB_URL !== "undefined" && typeof SB_KEY !== "undefined") {
+                fetch(SB_URL + "/rest/v1/ref_teams?select=nome,members&order=ordem", { headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY } })
+                  .then(function(r){ return r.ok ? r.json() : null; })
+                  .then(function(rows){ if (Array.isArray(rows)) window._remoteTeamsCache = rows; })
+                  .catch(function(){});
+              }
+            } catch (e) {}
             renderTeamsEditor();
             document.getElementById('editEmployeesListInput').value = allEmployees().join('\n');
             const modal = document.getElementById('employeesModal');
@@ -2472,6 +2484,33 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             var _oldTeamNames = (appState.teams || []).map(function(tm){ return tm.name; });
             var _oldNames = allEmployees().slice();
             collectTeamsFromEditor();
+            try {
+              var _cache = window._remoteTeamsCache || [];
+              var _oldByName = {};
+              (appState.teams || []).forEach(function(tm){ _oldByName[tm.name] = tm; });
+              _cache.forEach(function(rt){
+                if (!rt || !rt.nome) return;
+                var localTeam = null;
+                (appState.teams || []).forEach(function(tm){ if (tm.name === rt.nome) localTeam = tm; });
+                if (localTeam) {
+                  /* membros que so existem no banco e este aparelho nunca
+                     viu (pessoal novo de outro aparelho): manter. Nome que
+                     estava aqui e saiu do editor = exclusao, nao volta. */
+                  (rt.members || []).forEach(function(n){
+                    var viuAqui = _oldNames.some(function(o){ return normName(o) === normName(n); });
+                    var jaEsta = (localTeam.members || []).some(function(o){ return normName(o) === normName(n); });
+                    if (!viuAqui && !jaEsta) localTeam.members.push(n);
+                  });
+                  return;
+                }
+                var antiga = null;
+                /* equipe que estava neste aparelho igualzinha a do banco e
+                   saiu do editor = exclusao intencional, nao repor */
+                var estavaIgual = _oldTeamNames.indexOf(rt.nome) >= 0;
+                if (estavaIgual) return;
+                appState.teams.push({ name: rt.nome, members: (rt.members || []).slice() });
+              });
+            } catch (e) {}
             // Remove equipes vazias (exceto "Sem equipe" se for a única)
             appState.teams = appState.teams.filter(function(tm){ return (tm.members||[]).length > 0 || appState.teams.length === 1; });
             if(!appState.teams.length) appState.teams = [{ name: "Sem equipe", members: [] }];
@@ -3916,9 +3955,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
               has = true;
             }
           });
-          Object.keys(map).forEach(function (k) {
-            if (!seen[k]) { delete map[k]; enqueueOutbox(def.table, k, "delete"); has = true; }
-          });
+          /* NAO enfileirar DELETE so porque a chave nao esta neste
+             aparelho: aparelho desatualizado (lista antiga) apagava
+             equipes/pedidos do banco ao sincronizar. Exclusao de
+             verdade ja enfileira o DELETE + lapide via
+             sbRegistrarExclusao nos botoes de excluir. */
         });
         saveMeta(m);
         if (has) scheduleFlush();
@@ -4000,6 +4041,12 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             if (!r.ok) { todasOK = false; return; }
             return r.json().then(function (rows) {
               if (!Array.isArray(rows)) { todasOK = false; return; }
+              try {
+                if (!window._remoteKeys) window._remoteKeys = {};
+                var rk = {};
+                rows.forEach(function (rrow) { rk[String(rrow[def.keyCol])] = true; });
+                window._remoteKeys[def.key] = rk;
+              } catch (e) {}
               var m = loadMeta();
               if (!m.map[def.key]) m.map[def.key] = {};
               rows.forEach(function (rrow) {
@@ -4008,7 +4055,13 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 if (!k) return;
                 var remoteU = rrow.updated_at || "";
                 var meta = m.map[def.key][k];
-                if (!meta || (remoteU && (!meta.u || remoteU > meta.u))) {
+                var pendenteLocal = loadOutbox().some(function (x) { return x.t === def.table && x.k === k; });
+                var divergente = false;
+                try {
+                  var atual = findLocal(def, k);
+                  divergente = !atual || rowHash(def.toRow(atual, remoteU)) !== rowHash(def.toRow(local, remoteU));
+                } catch (e) {}
+                if (!meta || (remoteU && (!meta.u || remoteU > meta.u)) || (divergente && !pendenteLocal)) {
                   var res = applyRemoteRow(def, local);
                   if (res === false) return; /* lápide ou duplicado: não marca como visto */
                   m.map[def.key][k] = { h: rowHash(def.toRow(local, remoteU)), u: remoteU || (meta && meta.u) || "" };
@@ -4142,6 +4195,23 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         var idx = -1;
         for (var j = 0; j < bucket.length; j++) { if (bucket[j].id === k) { idx = j; break; } }
         if (idx >= 0) bucket[idx] = local; else bucket.push(local);
+        /* Pessoal novo: pedido de quem nao esta em nenhuma equipe nao
+           pode ficar invisivel na grade — o nome entra em "Sem equipe"
+           (o pedido continua mantido, nada e apagado). */
+        try {
+          if (local.name && Array.isArray(appState.teams)) {
+            var emEquipe = appState.teams.some(function (t) {
+              return (t.members || []).some(function (n) { return samePerson(n, local.name); });
+            });
+            if (!emEquipe) {
+              var sem = null;
+              appState.teams.forEach(function (t) { if (t.name === "Sem equipe") sem = t; });
+              if (!sem) { sem = { name: "Sem equipe", members: [] }; appState.teams.push(sem); }
+              if (!Array.isArray(sem.members)) sem.members = [];
+              sem.members.push(local.name);
+            }
+          }
+        } catch (e) {}
         return true;
       }
       if (def.key === "history") {
@@ -4198,6 +4268,21 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         return true;
       }
       if (def.key === "deleted") {
+        /* Registro restaurado no banco DEPOIS da lapide (equipe/pedido
+           que voltou): a linha existe no banco neste pull, entao ela
+           vence — lapide velha de aparelho desatualizado nao apaga de
+           novo. A lapide sai daqui e do banco. */
+        try {
+          var rk2 = (window._remoteKeys || {})[local.colecao] || {};
+          if (rk2[String(local.chave)]) {
+            ensureDeleted();
+            if (Array.isArray(appState.sbDeleted[local.colecao])) {
+              appState.sbDeleted[local.colecao] = appState.sbDeleted[local.colecao].filter(function (c) { return String(c) !== String(local.chave); });
+            }
+            enqueueOutbox("ref_deleted", local.id, "delete");
+            return true;
+          }
+        } catch (e) {}
         ensureDeleted();
         if (!Array.isArray(appState.sbDeleted[local.colecao])) appState.sbDeleted[local.colecao] = [];
         if (appState.sbDeleted[local.colecao].indexOf(local.chave) < 0) appState.sbDeleted[local.colecao].push(local.chave);
