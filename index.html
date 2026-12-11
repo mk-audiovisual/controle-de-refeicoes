@@ -1917,7 +1917,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             const isLanche = meal === 'janta' && selectedKind === 'lanche';
             const dish = meal === 'cafe'
                 ? (appState.menus.cafe.standardDesc || defaultMenus.cafe.standardDesc)
-                : (isLanche ? 'LANCHE' : selectedDish);
+                : (isLanche ? 'LANCHE' : (selectedDish || (appState.menus[meal].dishes && appState.menus[meal].dishes[0]) || 'MARMITA'));
             const sides = (meal === 'cafe' || isLanche)
                 ? []
                 : appState.menus[meal].sides.filter(s => selectedSides.has(s));
@@ -1963,6 +1963,12 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             saveState();
             resetOrderForm(false);
             renderAll();
+            /* Pedido lançado no aplicativo oficial sobe DIRETO ao banco na
+               hora (sem depender só da fila de sincronização) e dispara um
+               ciclo de sincronização. Se a rede falhar, a fila do saveState
+               continua valendo e envia depois. */
+            try { sendOrderToDatabase(orderObj); } catch(e){}
+            try { if (typeof window.__refSbCycle === "function") window.__refSbCycle(); } catch(e){}
         }
 
         function editOrder(orderId) {
@@ -3155,6 +3161,13 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         // LINK DE PEDIDO PARA A EQUIPE (página isolada, só cardápio + nomes)
         // =========================================================================
         var MK_WHATSAPP = "5511959387109";
+        /* Banco (Supabase) acessível também nesta parte do código: antes
+           SB_URL/SB_KEY só existiam dentro dos blocos isolados da trava e
+           da sincronização, então fetchServerMealOrders/sendOrderToDatabase
+           viam "undefined" e o pedido do link nunca subia direto ao banco
+           (caía só na reserva) e a consulta de quem já pediu vinha vazia. */
+        var SB_URL = "https://pxgseazqbdsiqinrosio.supabase.co";
+        var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4Z3NlYXpxYmRzaXFpbnJvc2lvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MTMwNzksImV4cCI6MjExMjQ4OTA3OX0.D00byY4-gl_cq_DErYjOj2E335kQTkjDSz4e8VXgTPo";
         var orderPayload = null, orderSelDish = "", orderSelSides = new Set(), orderSelKind = "marmita";
         function handleMenuPhoto(input){
           var f = input.files && input.files[0]; if(!f) return;
@@ -3214,6 +3227,55 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           var msg = "Olá! Faça seu pedido do " + mealName + " (" + appState.date + ") neste link: " + buildOrderLink() + " — escolha seu nome e o que você quer comer.";
           window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank");
         }
+        /* Quem já pediu nesta refeição/data some da lista do link (o pedido
+           continua gravado e aparecendo no sistema normalmente — aqui é só
+           ocultar o NOME para a pessoa não solicitar de novo). */
+        var orderAlreadyNames = {};
+        function orderTeamsList(){
+          return (orderPayload && orderPayload.teams && orderPayload.teams.length) ? orderPayload.teams : [{ name: "Equipe", members: (orderPayload && orderPayload.employees) || [] }];
+        }
+        function orderPendingMembers(tm){
+          return (tm.members || []).filter(function(n){ return !orderAlreadyNames[normName(n)]; });
+        }
+        function renderOrderNames(){
+          if(!orderPayload) return;
+          var teams = orderTeamsList();
+          var teamSel = document.getElementById("orderTeamSelect");
+          var curTeam = teamSel.value;
+          teamSel.innerHTML = teams.map(function(tm){ return '<option value="'+escapeHtml(tm.name)+'">'+escapeHtml(tm.name)+' ('+orderPendingMembers(tm).length+')</option>'; }).join("");
+          if(teams.some(function(tm){ return tm.name === curTeam; })) teamSel.value = curTeam;
+          var tm = teams.find(function(x){ return x.name === teamSel.value; }) || teams[0];
+          var pending = orderPendingMembers(tm);
+          var sel = document.getElementById("orderNameSelect");
+          var curName = sel.value;
+          sel.innerHTML = (pending.length
+            ? '<option value="">Selecione seu nome...</option>' + pending.map(function(n){ return '<option value="'+escapeHtml(n)+'">'+escapeHtml(n)+'</option>'; }).join("")
+            : '<option value="">Todos desta equipe já pediram</option>');
+          if(pending.indexOf(curName) !== -1) sel.value = curName;
+          var allDone = teams.every(function(t){ return orderPendingMembers(t).length === 0; });
+          var msg = document.getElementById("orderAllDoneMsg");
+          if(msg) msg.classList.toggle("hidden", !allDone);
+          var btn = document.getElementById("orderSubmitBtn");
+          if(btn && allDone){ btn.disabled = true; btn.textContent = "Todos já pediram"; }
+          else if(btn && !orderSubmitting){ btn.disabled = false; btn.textContent = "Enviar meu pedido"; }
+        }
+        function hideOrderedName(name){
+          if(name) orderAlreadyNames[normName(name)] = true;
+          renderOrderNames();
+        }
+        function refreshOrderedNames(){
+          if(!orderPayload) return Promise.resolve();
+          /* nome enviado neste aparelho some na hora, mesmo sem rede */
+          try {
+            var raw = sessionStorage.getItem(orderSentKey(orderPayload.meal, orderPayload.date));
+            if(raw){ var rec = JSON.parse(raw); if(rec && rec.name) orderAlreadyNames[normName(rec.name)] = true; }
+          } catch(e){}
+          renderOrderNames();
+          return fetchServerMealOrders(orderPayload.meal, orderPayload.date).then(function(list){
+            (list || []).forEach(function(o){ if(o && o.name) orderAlreadyNames[normName(o.name)] = true; });
+            renderOrderNames();
+          }).catch(function(){});
+        }
         function openOrderPage(){
           var params = new URLSearchParams(location.search);
           if(!params.get("pedido")) return false;
@@ -3227,11 +3289,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           document.getElementById("orderPageTitle").textContent = mealName + " — " + payload.date + ". Escolha seu nome e o que você quer comer.";
           var photo = document.getElementById("orderMenuPhoto");
           if(payload.photo){ photo.src = payload.photo; photo.classList.remove("hidden"); }
-          var teams = (payload.teams && payload.teams.length) ? payload.teams : [{ name: "Equipe", members: payload.employees || [] }];
-          var teamSel = document.getElementById("orderTeamSelect");
-          teamSel.innerHTML = teams.map(function(tm){ return '<option value="'+escapeHtml(tm.name)+'">'+escapeHtml(tm.name)+' ('+(tm.members||[]).length+')</option>'; }).join("");
-          var sel = document.getElementById("orderNameSelect");
-          sel.innerHTML = '<option value="">Selecione seu nome...</option>' + (teams[0].members||[]).map(function(n){ return '<option value="'+escapeHtml(n)+'">'+escapeHtml(n)+'</option>'; }).join("");
+          orderAlreadyNames = {};
+          renderOrderNames();
+          refreshOrderedNames();
+          document.addEventListener("visibilitychange", function(){ if(!document.hidden) refreshOrderedNames(); });
           var dishes = document.getElementById("orderDishes");
           dishes.innerHTML = payload.dishes.map(function(d){ return '<button type="button" data-v="'+escapeHtml(d)+'" onclick="orderPickDish(this, this.dataset.v)" class="order-dish text-left p-3 rounded-xl border border-slate-300 text-sm font-bold bg-white text-slate-800">'+escapeHtml(d)+'</button>'; }).join("") || "<p class='text-sm text-slate-500'>Cardápio em breve.</p>";
           var sides = document.getElementById("orderSides");
@@ -3288,13 +3349,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             hs.value = (orderPayload.houses && orderPayload.houses[name]) || "";
           }
         }
-        function orderTeamChanged(){
-          var teams = (orderPayload.teams && orderPayload.teams.length) ? orderPayload.teams : [{ name: "Equipe", members: orderPayload.employees || [] }];
-          var teamName = document.getElementById("orderTeamSelect").value;
-          var tm = teams.find(function(x){ return x.name === teamName; }) || teams[0];
-          var sel = document.getElementById("orderNameSelect");
-          sel.innerHTML = '<option value="">Selecione seu nome...</option>' + (tm.members||[]).map(function(n){ return '<option value="'+escapeHtml(n)+'">'+escapeHtml(n)+'</option>'; }).join("");
-        }
+        function orderTeamChanged(){ renderOrderNames(); }
         function orderPickDish(btn, dish){
           orderSelDish = dish;
           document.querySelectorAll(".order-dish").forEach(function(b){ b.classList.remove("bg-orange-600","text-white"); });
@@ -3329,6 +3384,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           var txt = "Você já fez seu pedido" + (existing && existing.dish ? " (" + existing.dish + ")" : "") + ". Se precisar mudar, fale com quem organiza as marmitas.";
           doneMsg.textContent = txt;
           doneMsg.classList.remove("hidden");
+          if(existing && existing.name) hideOrderedName(existing.name);
         }
         function fetchServerMealOrders(meal, date){
           /* Só pedidos da MESMA data contam como duplicado: o pedido de
@@ -3385,6 +3441,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           var doneMsg = document.getElementById("orderDoneMsg");
           function confirmOrder(){
             markSentHere(order);
+            hideOrderedName(order.name);
             doneMsg.textContent = "Pedido registrado! Obrigado.";
             doneMsg.classList.remove("hidden");
             unlockBtn();
@@ -3967,12 +4024,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
       });
       return chain.then(function () {
         if (todasOK) { cicloCompletoOK = true; firstPullDone = true; /* primeiro ciclo completo: o pull passa a limpar cópias velhas */ }
-        if (changed) {
-          /* Depois de baixar, enfileira o que estava só neste aparelho
-             (ex.: pedido criado offline num aparelho novo) — o flush da
-             próxima tentativa envia. */
-          try { _refSbRawSave(); onLocalChange(); if (!isPublicPage()) renderAll(); } catch (e) {}
-        }
+        /* Depois de baixar, enfileira o que estava só neste aparelho
+           (ex.: pedido lançado no aplicativo oficial antes do primeiro
+           pull de um aparelho recém-instalado — antes, se nada mudasse no
+           pull, esse pedido nunca entrava na fila e não subia). */
+        try { _refSbRawSave(); onLocalChange(); if (changed && !isPublicPage()) renderAll(); } catch (e) {}
         var m = loadMeta(); m.lastPull = nowIso(); saveMeta(m);
         return todasOK;
       });
@@ -4174,6 +4230,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
        handlers do aplicativo (deleteOrder, clearOrdersEverywhere,
        saveEmployeesList, saveHouses) chamam esta função global. */
     window.__refSbRegistrar = sbRegistrarExclusao;
+    window.__refSbCycle = function () { cycle(false); };
     /* Gancho de teste (Node + vm): não afeta o aplicativo. */
     window.__refSbTest = {
       TABLES: TABLES, loadMeta: loadMeta, loadOutbox: loadOutbox,
@@ -4248,6 +4305,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Seu nome</label>
           <select id="orderNameSelect" onchange="orderNameChanged()" class="bg-white text-slate-800 w-full p-3 rounded-xl border border-slate-300 text-sm font-semibold"></select>
+          <p id="orderAllDoneMsg" class="hidden mt-2 text-center text-sm font-bold text-green-700">✅ Todos já fizeram o pedido desta refeição. Obrigado!</p>
         </div>
         <div id="orderKindRow" class="hidden">
           <label class="block text-xs font-bold text-slate-700 mb-1">Tipo do pedido (janta)</label>
