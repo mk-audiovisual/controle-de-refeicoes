@@ -1452,12 +1452,46 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           var d = new Date();
           return String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear();
         }
-        // Pedidos são persistentes: só somem quando você mandar limpar.
-        // A data é a do dia de hoje: se o aparelho ficou com a data de outro
-        // dia (ex.: 9/12), ela avança sozinha ao abrir — sem apagar pedidos.
+        // Pedido do dia: ao virar o dia, o pedido anterior NÃO fica
+        // selecionado. Ele é arquivado no histórico (relatórios) com a
+        // data dele e sai da lista atual — ninguém começa o dia marcado
+        // sem ter pedido. Nomes/equipes/cardápio ficam intactos.
+        function orderDayStr(o){
+          if(o && o.date && /^\d{2}\/\d{2}\/\d{4}$/.test(o.date)) return o.date;
+          var t = o && o.createdAt ? new Date(o.createdAt) : null;
+          if(t && !isNaN(t.getTime())) return String(t.getDate()).padStart(2,'0') + '/' + String(t.getMonth()+1).padStart(2,'0') + '/' + t.getFullYear();
+          return '';
+        }
+        function dayValue(s){ var p=(s||'').split('/'); return p.length===3 ? (+p[2])*10000+(+p[1])*100+(+p[0]) : 0; }
+        var _pruningStale = false;
+        function pruneStaleOrders(){
+          if(_pruningStale || !appState.orders) return 0;
+          var today = dayValue(todayStr());
+          var removed = 0;
+          _pruningStale = true;
+          try {
+            ["cafe","almoco","janta"].forEach(function(meal){
+              var list = appState.orders[meal] || [];
+              var stale = list.filter(function(o){ var d = dayValue(orderDayStr(o)); return d && d < today; });
+              if(!stale.length) return;
+              archiveOrders(meal, stale);
+              var staleIds = {};
+              stale.forEach(function(o){ if(o.id) staleIds[o.id]=true; });
+              appState.orders[meal] = list.filter(function(o){ return !staleIds[o.id]; });
+              stale.forEach(function(o){
+                removed++;
+                if(o.id && typeof window.__refSbRegistrar === "function") { try { window.__refSbRegistrar("orders", o.id); } catch(e){} }
+              });
+            });
+            if(removed) saveState();
+          } catch(e){ console.error('Erro ao limpar pedidos de dias anteriores:', e); }
+          _pruningStale = false;
+          return removed;
+        }
         function resetOrdersForNewDay(){
           var t = todayStr();
           if(!appState.date || appState.date !== t) appState.date = t;
+          pruneStaleOrders();
         }
         function saveState() {
             try {
@@ -1582,6 +1616,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                     appState.orders.cafe.push({
                         id: 'cafe-' + Date.now() + '-' + idx,
                         createdAt: new Date().toISOString(),
+                        date: todayStr(), meal: 'cafe',
                         name: empName,
                         dish: kitName,
                         sides: [],
@@ -1882,6 +1917,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             const orderObj = {
                 id: editingId || ('ord-' + Date.now()),
                 createdAt: new Date().toISOString(),
+                date: todayStr(), meal: meal,
                 name: finalName,
                 dish,
                 sides,
@@ -2318,7 +2354,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
             window.open(url, '_blank');
             setTimeout(function(){
-              if(confirm('Pedidos enviados no WhatsApp? Limpar os pedidos desta refeição no aparelho e no Drive para os próximos pedidos?')){
+              if(confirm('Você já enviou o pedido no WhatsApp? Toque OK para limpar as seleções desta refeição e deixar pronto para o próximo pedido (os nomes e o histórico ficam salvos).')){
                 clearOrdersEverywhere(appState.activeMeal);
                 renderAll();
                 showToast('Pedidos limpos no aparelho e no Drive!', '🗑️');
@@ -2724,17 +2760,18 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           return tm ? tm.name : "";
         }
         // Arquiva os pedidos antes de limpar: eles viram o histórico dos relatórios.
-        function archiveOrders(meal){
+        function archiveOrders(meal, list){
           if(!appState.history) appState.history = [];
           var seen = {};
           appState.history.forEach(function(h){ if(h.id) seen[h.id]=true; });
-          (appState.orders[meal] || []).forEach(function(o){
+          (list || appState.orders[meal] || []).forEach(function(o){
             if(o.id && seen[o.id]) return;
+            var oDate = orderDayStr(o) || appState.date;
             // Não arquivar duas vezes o mesmo nome na mesma refeição/data
             // (o pedido duplicado não infla o relatório).
-            var dupH = appState.history.some(function(h){ return h.meal === meal && h.date === appState.date && normName(h.name) === normName(o.name); });
+            var dupH = appState.history.some(function(h){ return h.meal === meal && h.date === oDate && normName(h.name) === normName(o.name); });
             if(dupH) return;
-            appState.history.push({ id: o.id, name: o.name, dish: o.dish, sides: o.sides||[], size: o.size||"", obs: o.obs||"", meal: meal, date: appState.date, team: teamOf(o.name), house: (Object.prototype.hasOwnProperty.call(o, "house") ? (o.house || "") : houseOf(o.name)), kind: o.kind || "marmita", noBeans: !!o.noBeans, createdAt: o.createdAt || new Date().toISOString() });
+            appState.history.push({ id: o.id, name: o.name, dish: o.dish, sides: o.sides||[], size: o.size||"", obs: o.obs||"", meal: meal, date: oDate, team: teamOf(o.name), house: (Object.prototype.hasOwnProperty.call(o, "house") ? (o.house || "") : houseOf(o.name)), kind: o.kind || "marmita", noBeans: !!o.noBeans, createdAt: o.createdAt || new Date().toISOString() });
             if(o.id) seen[o.id]=true;
           });
         }
@@ -2809,7 +2846,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           // Pedidos atuais (ainda não arquivados) também contam
           ["cafe","almoco","janta"].forEach(function(meal){
             (appState.orders[meal] || []).forEach(function(o){
-              if(!all.some(function(h){ return h.id === o.id; })) all.push({ id: o.id, name: o.name, dish: o.dish, meal: meal, date: appState.date, team: teamOf(o.name), house: (Object.prototype.hasOwnProperty.call(o, "house") ? (o.house || "") : houseOf(o.name)), kind: o.kind || "marmita", noBeans: !!o.noBeans, createdAt: o.createdAt || "" });
+              if(!all.some(function(h){ return h.id === o.id; })) all.push({ id: o.id, name: o.name, dish: o.dish, meal: meal, date: orderDayStr(o) || appState.date, team: teamOf(o.name), house: (Object.prototype.hasOwnProperty.call(o, "house") ? (o.house || "") : houseOf(o.name)), kind: o.kind || "marmita", noBeans: !!o.noBeans, createdAt: o.createdAt || "" });
             });
           });
           return all.filter(function(o){ var d = parseBRDate(o.date); return d && d >= r.start && d <= r.end; });
@@ -2921,6 +2958,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         }
 
         function renderAll() {
+            pruneStaleOrders();
             document.getElementById('menuDateInput').value = appState.date;
             updateTabsUI();
             renderEmployeeSelectorGrid();
