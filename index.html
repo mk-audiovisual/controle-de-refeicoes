@@ -1162,7 +1162,28 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           var k = normName(stripLeadDash(name));
           if(!k) return "";
           var found = allEmployees().find(function(n){ return normName(n) === k; });
-          return found || "";
+          if(found){
+            /* nome curto com UM unico nome completo correspondente:
+               o oficial e o completo (Francisco -> Francisco Silva).
+               Com varios (Carlos -> Alberto/Eduardo), fica o exato. */
+            var longer = allEmployees().filter(function(n){ return normName(n).indexOf(k + " ") === 0; });
+            var uniqL = []; longer.forEach(function(n){ if(uniqL.indexOf(normName(n))<0) uniqL.push(normName(n)); });
+            return uniqL.length === 1 ? longer[0] : found;
+          }
+          /* Nome por extenso de quem ja esta cadastrado com nome curto
+             (Luan Costa -> Luan) so casa se houver UM UNICO candidato.
+             Se os dois estao cadastrados (Francisco e Francisco Silva),
+             o exato acima ja resolveu: sao pessoas diferentes. */
+          var cands = allEmployees().filter(function(n){
+            var nk = normName(n);
+            return k.indexOf(nk + " ") === 0 || nk.indexOf(k + " ") === 0;
+          });
+          return cands.length === 1 ? cands[0] : "";
+        }
+        function isNameDeleted(name){
+          var k = normName(stripLeadDash(name));
+          var arr = (appState.sbDeleted && appState.sbDeleted.names) || [];
+          return arr.indexOf(k) >= 0;
         }
         // Garante que a pessoa está no cadastro único (vai para "Sem equipe"
         // se não estiver em equipe nenhuma). Não duplica: se já existe, não faz nada.
@@ -1171,6 +1192,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           if(!name) return "";
           var canon = canonicalPersonName(name);
           if(canon) return canon;
+          if(isNameDeleted(name)) return name; /* excluido nao volta sozinho */
           ensureTeams();
           var sem = appState.teams.find(function(x){ return x.name === "Sem equipe"; });
           if(!sem){ sem = { name: "Sem equipe", members: [] }; appState.teams.push(sem); }
@@ -1195,6 +1217,44 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             });
             tm.members = kept;
           });
+          /* Cadastro unico de verdade: curto + completo da mesma pessoa
+             (Francisco + Francisco Silva, Daniel + Daniel de Lima,
+             Luan + Luan Costa) viram UM so, com o nome completo oficial,
+             na equipe de verdade (nao em Sem equipe). Carlos fica, pois
+             tem varios completos (Alberto/Eduardo sao pessoas diferentes).
+             Pedidos nao sao tocados. */
+          var removedShorts = [];
+          var all = [];
+          (appState.teams || []).forEach(function(tm){ (tm.members||[]).forEach(function(n){ all.push({name:n, team:tm}); }); });
+          all.forEach(function(entry){
+            var short = normName(entry.name);
+            var fulls = all.filter(function(e){ return normName(e.name).indexOf(short + " ") === 0; });
+            var uniqF = []; fulls.forEach(function(e){ if(uniqF.indexOf(normName(e.name))<0) uniqF.push(normName(e.name)); });
+            if(uniqF.length !== 1) return;
+            var full = fulls[0];
+            /* tira o curto */
+            entry.team.members = entry.team.members.filter(function(n){ return normName(n) !== short; });
+            removedShorts.push(entry.name);
+            /* completo vai para a equipe de verdade do curto, se estava solto */
+            if(full.team.name === "Sem equipe" && entry.team.name !== "Sem equipe"){
+              full.team.members = full.team.members.filter(function(n){ return normName(n) !== normName(full.name); });
+              entry.team.members.push(full.name);
+              full.team = entry.team;
+            }
+            /* dados da pessoa (casa/telefone/sem feijao) migram p/ o completo */
+            try{
+              if(appState.peopleMeta && appState.peopleMeta[short] && !appState.peopleMeta[normName(full.name)]){
+                appState.peopleMeta[normName(full.name)] = appState.peopleMeta[short];
+              }
+              if(appState.peopleMeta) delete appState.peopleMeta[short];
+            }catch(e){}
+          });
+          if(removedShorts.length){
+            window.__dedupedShorts = removedShorts;
+            removedShorts.forEach(function(n){
+              if(typeof window.__refSbRegistrar === "function"){ try{ window.__refSbRegistrar("names", normName(n)); }catch(e){} }
+            });
+          }
           syncEmployeesFromTeams();
           return dropped;
         }
@@ -1361,6 +1421,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             if(!confirm("A janta já tem um cardápio próprio. Substituir pelo cardápio do almoço?")) return;
           }
           copyLunchMenuToDinner();
+          if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu');
           saveState();
           closeMenuModal();
           renderAll();
@@ -1383,7 +1444,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             return;
           }
           var mealName = appState.activeMeal === "cafe" ? "Café da Manhã" : (appState.activeMeal === "almoco" ? "Almoço" : "Janta");
-          var msg = "Olá, " + name + "! Faça seu pedido do " + mealName + " (" + appState.date + ") neste link: " + buildOrderLink() + " — escolha seu nome e o que você quer comer.";
+          var msg = "Olá, " + name + "! Faça seu pedido do " + mealName + " (" + todayStr() + ") neste link: " + buildOrderLink() + " — escolha seu nome e o que você quer comer.";
           window.open("https://wa.me/" + waPhone(phone) + "?text=" + encodeURIComponent(msg), "_blank");
         }
         // Agrupa os pedidos por casa, na ordem em que aparecem na lista.
@@ -1481,6 +1542,8 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             ["cafe","almoco","janta"].forEach(function(meal){
               var list = appState.orders[meal] || [];
               var stale = list.filter(function(o){ var d = dayValue(orderDayStr(o)); return !d || d < today; });
+              /* Pedido de dia FUTURO nao aparece hoje (render filtra por
+                 data) e nao e arquivado antes da hora. */
               if(!stale.length) return;
               /* Pedido antigo sem data nenhuma (legado) só sai da seleção:
                  arquivar dataria ele como hoje e inflaria o relatório. */
@@ -1531,11 +1594,36 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         /* Mesma pessoa mesmo com nome curto x completo (Luan x Luan Costa,
            Francisco x Francisco Silva, joao batista x João Batista):
            igual sem acento, ou um é o começo (palavras) do outro. */
-        function samePerson(a, b){
+        /* Mesma pessoa? Nome curto x completo SO casa quando e
+           inequivoco: Francisco e Francisco Silva sao a MESMA pessoa
+           (curto e apelido, completo e oficial).
+           Se so um esta cadastrado e e o unico candidato (Luan x
+           Luan Costa), casa. Com varios candidatos (Carlos x Carlos
+           Alberto/Eduardo), nao casa. */
+        function samePerson(a, b, registry){
           var x = normName(a), y = normName(b);
           if(!x || !y) return false;
           if(x === y) return true;
-          return x.indexOf(y + " ") === 0 || y.indexOf(x + " ") === 0;
+          if(!(x.indexOf(y + " ") === 0 || y.indexOf(x + " ") === 0)) return false;
+          var reg = registry;
+          if(!reg){ try { reg = allEmployees(); } catch(e){ reg = []; } }
+          var norms = (reg || []).map(function(n){ return normName(n); });
+          var short = x.length < y.length ? x : y;
+          var longer = norms.filter(function(n){ return n.indexOf(short + " ") === 0; });
+          var uniq = [];
+          longer.forEach(function(n){ if(uniq.indexOf(n) < 0) uniq.push(n); });
+          /* Francisco x Francisco Silva: um unico completo = mesma pessoa.
+             Carlos x Carlos Alberto (com Carlos Eduardo tambem): ambiguo,
+             pessoas diferentes, nao funde. Carlos Eduardo x Carlos
+             Alberto nem sao prefixo um do outro. */
+          return uniq.length <= 1;
+        }
+        /* Lista do dia: SO pedidos da data de hoje aparecem na grade,
+           no resumo e no relatorio enviado ao restaurante. Pedido de
+           outro dia (passado ou futuro) nunca mistura. */
+        function ordersToday(meal){
+          var t = todayStr();
+          return (appState.orders[meal] || []).filter(function(o){ return orderDayStr(o) === t; });
         }
         function escapeJsString(str) {
             return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -1575,7 +1663,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             meals.forEach(m => {
                 const btn = document.getElementById(`tab-${m}`);
                 const badge = document.getElementById(`badge-${m}`);
-                const count = appState.orders[m].length;
+                const count = ordersToday(m).length;
                 badge.textContent = count;
 
                 if (m === appState.activeMeal) {
@@ -1627,11 +1715,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 
         function generateCafeForAllEmployees() {
             const kitName = appState.menus.cafe.standardDesc || defaultMenus.cafe.standardDesc;
-            const existingNames = new Set(appState.orders.cafe.map(o => o.name.trim().toLowerCase()));
+            const existingOrders = ordersToday('cafe');
             let added = 0;
 
             allEmployees().forEach((empName, idx) => {
-                if (!existingNames.has(empName.trim().toLowerCase())) {
+                if (!existingOrders.some(o => samePerson(o.name, empName))) {
                     appState.orders.cafe.push({
                         id: 'cafe-' + Date.now() + '-' + idx,
                         createdAt: new Date().toISOString(),
@@ -1679,7 +1767,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 
             document.getElementById('totalEmployeesCount').textContent = allEmployees().length;
 
-            const currentOrders = appState.orders[appState.activeMeal] || [];
+            const currentOrders = ordersToday(appState.activeMeal);
             const orderedNamesSet = new Set(currentOrders.map(o => o.name.trim().toLowerCase()));
             const hasOrderFor = (nm) => currentOrders.some(o => samePerson(o.name, nm));
 
@@ -1740,7 +1828,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         }
 
         function selectEmployeeName(name) {
-            const currentOrders = appState.orders[appState.activeMeal] || [];
+            const currentOrders = ordersToday(appState.activeMeal);
             const existing = currentOrders.find(o => samePerson(o.name, name));
 
             if (existing) {
@@ -1934,10 +2022,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             const noBeans = meal !== 'cafe' && !!(document.getElementById('noBeansCheckbox') && document.getElementById('noBeansCheckbox').checked);
             const orderHouse = meal === 'janta' ? (document.getElementById('orderHouseSelect') ? document.getElementById('orderHouseSelect').value : '') : '';
 
+            const _prevOrder = editingId ? (appState.orders[meal] || []).find(o => o.id === editingId) : null;
             const orderObj = {
                 id: editingId || ('ord-' + Date.now()),
-                createdAt: new Date().toISOString(),
-                date: todayStr(), meal: meal,
+                createdAt: (_prevOrder && _prevOrder.createdAt) || new Date().toISOString(),
+                date: (_prevOrder && _prevOrder.date) || todayStr(), meal: meal,
                 name: finalName,
                 dish,
                 sides,
@@ -1955,9 +2044,12 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 showToast(`Pedido de ${finalName} atualizado!`, '✅');
             } else {
                 // Evita duplicar se já existir com o mesmo nome
-                const existingIdx = list.findIndex(o => normName(o.name) === normName(finalName));
+                const existingIdx = list.findIndex(o => orderDayStr(o) === todayStr() && samePerson(o.name, finalName));
                 if (existingIdx !== -1) {
                     orderObj.id = list[existingIdx].id;
+                    orderObj.createdAt = list[existingIdx].createdAt || orderObj.createdAt;
+                    orderObj.date = list[existingIdx].date || orderObj.date;
+                    orderObj.name = list[existingIdx].name;
                     list[existingIdx] = orderObj;
                     showToast(`Pedido de ${finalName} atualizado!`, '✅');
                 } else {
@@ -1977,7 +2069,15 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                hora (sem depender só da fila de sincronização) e dispara um
                ciclo de sincronização. Se a rede falhar, a fila do saveState
                continua valendo e envia depois. */
-            try { sendOrderToDatabase(orderObj); } catch(e){}
+            /* Confirmacao REAL: so diz que gravou depois que o banco
+               aceita. Se falhar, avisa na tela e o pedido fica na fila
+               visivel (nunca some em silencio). */
+            try {
+              Promise.resolve(sendOrderToDatabase(orderObj)).then(function(ok){
+                if(ok) showToast('Pedido de ' + orderObj.name + ' gravado no banco ✅', '✅');
+                else showToast('⚠️ Pedido de ' + orderObj.name + ' salvo neste aparelho, aguardando internet para subir. Nao feche o aplicativo.', '⚠️');
+              }).catch(function(){ showToast('⚠️ Pedido salvo neste aparelho, aguardando subir. Nao feche o aplicativo.', '⚠️'); });
+            } catch(e){}
             try { if (typeof window.__refSbCycle === "function") window.__refSbCycle(); } catch(e){}
         }
 
@@ -2062,7 +2162,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         // =========================================================================
         function renderSummaryAndOrders() {
             const meal = appState.activeMeal;
-            const list = appState.orders[meal];
+            const list = ordersToday(meal);
             const summaryContainer = document.getElementById('summaryContainer');
             const ordersContainer = document.getElementById('ordersListContainer');
             const totalBadge = document.getElementById('totalOrdersBadge');
@@ -2208,8 +2308,8 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 
         function renderReport() {
             const meal = appState.activeMeal;
-            const list = appState.orders[meal];
-            const dateStr = appState.date;
+            const list = ordersToday(meal);
+            const dateStr = todayStr();
             const previewEl = document.getElementById('whatsappPreview');
 
             const mealTitles = {
@@ -2225,8 +2325,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 
             // Modo 2: Apenas lista nominal separada
             if (appState.reportMode === 'names') {
-                const orderedSet = new Set(list.map(o => o.name.trim().toLowerCase()));
-                const pendingEmployees = allEmployees().filter(e => !orderedSet.has(e.trim().toLowerCase()));
+                const pendingEmployees = allEmployees().filter(e => !list.some(o => samePerson(o.name, e)));
 
                 let lines = [];
                 lines.push(`${mealIcons[meal]} *LISTA DE NOMES - ${mealTitles[meal]}*`);
@@ -2454,9 +2553,13 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             window._remoteTeamsCache = null;
             try {
               if (typeof SB_URL !== "undefined" && typeof SB_KEY !== "undefined") {
-                fetch(SB_URL + "/rest/v1/ref_teams?select=nome,members&order=ordem", { headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY } })
+                fetch(SB_URL + "/rest/v1/ref_config?select=chave,valor&chave=like." + encodeURIComponent("v21|team|*"), { headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY } })
                   .then(function(r){ return r.ok ? r.json() : null; })
-                  .then(function(rows){ if (Array.isArray(rows)) window._remoteTeamsCache = rows; })
+                  .then(function(rows){
+                    if (!Array.isArray(rows)) return;
+                    window._remoteTeamsCache = rows.filter(function(x){ return x.valor && !x.valor.del && x.valor.d; })
+                      .map(function(x){ return { nome: x.valor.d.name, members: x.valor.d.members || [] }; });
+                  })
                   .catch(function(){});
               }
             } catch (e) {}
@@ -2537,6 +2640,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 }
               });
             } catch (e) {}
+            if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('team');
             saveState();
             try { pushTeamsToDatabase(); } catch (e) {}
             try { if (typeof window.__refSbCycle === "function") window.__refSbCycle(); } catch (e) {}
@@ -2735,6 +2839,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           /* Casas que sumiram: lápide antes de salvar, para o DELETE propagar
              mesmo que a lista de casas fique vazia. */
           if (typeof window.__refSbRegistrar === "function") { var _nowHouses = {}; appState.houses.forEach(function(h){ _nowHouses[h] = true; }); _oldHouses.forEach(function(h){ if (!_nowHouses[h]) { try { window.__refSbRegistrar("houses", h); } catch (e) {} } }); }
+          if (typeof window.__refV21Dirty === 'function') { window.__refV21Dirty('house'); window.__refV21Dirty('people'); }
           saveState();
           closeHousesModal();
           renderAll();
@@ -2819,6 +2924,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 copiedToDinner = copyLunchMenuToDinner();
             }
 
+            if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu');
             saveState();
             closeMenuModal();
             renderAll();
@@ -2852,16 +2958,17 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             var oDate = orderDayStr(o) || appState.date;
             // Não arquivar duas vezes o mesmo nome na mesma refeição/data
             // (o pedido duplicado não infla o relatório).
-            var dupH = appState.history.some(function(h){ return h.meal === meal && h.date === oDate && normName(h.name) === normName(o.name); });
+            var dupH = appState.history.some(function(h){ return h.meal === meal && h.date === oDate && samePerson(h.name, o.name); });
             if(dupH) return;
             appState.history.push({ id: o.id, name: o.name, dish: o.dish, sides: o.sides||[], size: o.size||"", obs: o.obs||"", meal: meal, date: oDate, team: teamOf(o.name), house: (Object.prototype.hasOwnProperty.call(o, "house") ? (o.house || "") : houseOf(o.name)), kind: o.kind || "marmita", noBeans: !!o.noBeans, createdAt: o.createdAt || new Date().toISOString() });
             if(o.id) seen[o.id]=true;
           });
         }
         function clearOrdersEverywhere(meal){
-          var _archivedIds = (appState.orders[meal] || []).map(function(o){ return o.id; }).filter(Boolean);
-          archiveOrders(meal);
-          appState.orders[meal] = [];
+          var _todayList = ordersToday(meal);
+          var _archivedIds = _todayList.map(function(o){ return o.id; }).filter(Boolean);
+          archiveOrders(meal, _todayList);
+          appState.orders[meal] = (appState.orders[meal] || []).filter(function(o){ return orderDayStr(o) !== todayStr(); });
           appState.clearedAt = new Date().toISOString();
           /* Lápides dos pedidos arquivados: sem elas, a proteção localVazio
              (lista vazia + mapa com chaves) bloquearia o DELETE e o pedido
@@ -2876,7 +2983,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             resetOrderForm(false);
             closeClearConfirmModal();
             renderAll();
-            showToast('Pedidos desta refeição foram limpos no aparelho e no Drive!', '🗑️');
+            showToast('Pedidos de hoje desta refeição arquivados (historico mantido).', '🗑️');
         }
 
         function openInstallModal() {
@@ -2958,6 +3065,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             if(el) p[m] = Math.max(0, parseInt(el.value, 10) || 0);
           });
           appState.prevTotals = p;
+          if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('prev');
           saveState();
           renderPeriodReport();
           showToast("Quantidades anteriores salvas. O relatório do mês já soma elas.", "⚙️");
@@ -3094,73 +3202,22 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             return driveApi("/files", {method:"POST", body: JSON.stringify({name: DRIVE_FOLDER_NAME, mimeType:"application/vnd.google-apps.folder"})}).then(function(f){ driveFolderId=f.id; return driveFolderId; });
           });
         }
+        /* RESERVA (Google/Drive): so RESGATA pedido que falta. Nunca
+           sobrescreve equipes, nomes, cardapio ou estado inteiro — era
+           isso que embaralhava tudo quando um aparelho velho sincronizava.
+           O banco (registros v21) e a fonte da verdade. */
         function driveUpload(){
-          if(!ORDER_ENDPOINT) return Promise.resolve(false);
-          return fetch(ORDER_ENDPOINT, { method: "POST", mode: "no-cors", headers: {"Content-Type":"text/plain"}, body: JSON.stringify({ action: "saveState", state: appState }) })
-            .then(function(){ driveSetStatus("Google Drive: sincronizado — pasta \"Controle de Refeições\" — "+new Date().toLocaleString("pt-BR")); return true; })
-            .catch(function(err){ console.error(err); driveSetStatus("Google Drive: não consegui enviar agora — salvo neste aparelho, tento de novo na próxima sincronização."); return false; });
+          driveSetStatus("Banco de dados: fonte oficial. Google Drive fica so como reserva de pedidos.");
+          return Promise.resolve(false);
         }
         function driveDownload(){
-          if(!ORDER_ENDPOINT) return Promise.resolve(false);
-          return fetch(ORDER_ENDPOINT + "?t=" + Date.now())
-            .then(function(r){ return r.json(); })
-            .then(function(d){
-              if(d && d.payload && d.payload.state){
-                var incoming = d.payload.state;
-                // Mescla pedidos por id, respeitando a limpeza (clearedAt): pedido
-                // apagado por você não volta. Equipes e funcionários nunca são apagados.
-                var clearedTime = Math.max(new Date(incoming.clearedAt || 0).getTime(), new Date(appState.clearedAt || 0).getTime());
-                ["cafe","almoco","janta"].forEach(function(meal){
-                  var seen = {};
-                  var merged = [];
-                  ((incoming.orders && incoming.orders[meal]) || []).concat((appState.orders && appState.orders[meal]) || []).forEach(function(o){
-                    if(!o || !o.id || seen[o.id]) return;
-                    if(clearedTime && o.createdAt && new Date(o.createdAt).getTime() < clearedTime) return;
-                    seen[o.id]=true; merged.push(o);
-                  });
-                  // Regra: um pedido por pessoa por refeição — se o mesmo nome
-                  // chegou duas vezes com ids diferentes (ex.: pelo link e
-                  // digitado aqui), fica só o primeiro (o mais antigo).
-                  merged.sort(function(a,b){ return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime(); });
-                  var seenName = {};
-                  merged = merged.filter(function(o){ var k = normName(o.name) + "|" + (o.date || ""); if(seenName[k]) return false; seenName[k] = true; return true; });
-                  if(!incoming.orders) incoming.orders = {};
-                  incoming.orders[meal] = merged;
-                });
-                if(clearedTime) incoming.clearedAt = new Date(clearedTime).toISOString();
-                // Não deixa o servidor vazio apagar os dados deste aparelho (nomes, cardápio, foto)
-                incoming.employees = appState.employees;
-                if(incoming.history && appState.history){
-                  var hseen = {}; var hmerged = [];
-                  incoming.history.concat(appState.history).forEach(function(h){ if(h && h.id && !hseen[h.id]){ hseen[h.id]=true; hmerged.push(h); } });
-                  incoming.history = hmerged;
-                }
-                /* Equipes/nomes NUNCA vêm da reserva (estado inteiro velho
-                   ressuscitava nome excluído e apagava nome adicionado ao
-                   reabrir). Valem os deste aparelho + banco (ref_teams). */
-                incoming.teams = appState.teams;
-                if(!incoming.menus || !Object.keys(incoming.menus).length) incoming.menus = appState.menus;
-                if(incoming.menuPhotos){ ["cafe","almoco","janta"].forEach(function(m){ if(!incoming.menuPhotos[m] && appState.menuPhotos && appState.menuPhotos[m]) incoming.menuPhotos[m] = appState.menuPhotos[m]; }); }
-                else if(appState.menuPhotos) incoming.menuPhotos = appState.menuPhotos;
-                if(!incoming.date) incoming.date = appState.date;
-                // Casas, dados das pessoas (casa/telefone) e totais anteriores:
-                // se o servidor ainda não tem (aparelho que ainda não subiu),
-                // valem os deste aparelho — senão eles sumiriam no download.
-                if(!incoming.houses && appState.houses) incoming.houses = appState.houses;
-                if(!incoming.peopleMeta && appState.peopleMeta) incoming.peopleMeta = appState.peopleMeta;
-                if(!incoming.prevTotals && appState.prevTotals) incoming.prevTotals = appState.prevTotals;
-                appState = incoming;
-                ensureHouses();
-                resetOrdersForNewDay();
-                saveState();
-                renderAll();
-                driveSetStatus("Google Drive: dados sincronizados da pasta \"Controle de Refeições\" — "+new Date().toLocaleString("pt-BR"));
-                return true;
-              }
-              return false;
-            }).catch(function(err){ console.error(err); return false; });
+          return pullReserveOrders().then(function(){
+            driveSetStatus("Reserva conferida: so pedidos de hoje que faltavam foram resgatados.");
+            return true;
+          });
         }
         function driveScheduleUpload(){
+          return; /* estado inteiro nao sobe mais para a reserva */
           if(!driveToken) return;
           if(driveSyncTimer) clearTimeout(driveSyncTimer);
           driveSyncTimer = setTimeout(function(){ driveUpload(); }, 3000);
@@ -3183,14 +3240,15 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 var bucket = appState.orders[meal];
                 ((incoming.orders && incoming.orders[meal]) || []).forEach(function(o){
                   if(!o || !o.id || !o.name) return;
-                  if(dayValue(orderDayStr(o)) < today) return; /* so hoje em diante */
+                  if(orderDayStr(o) !== todayStr()) return; /* SO hoje: pedido de outro dia nunca mistura */
+                  if(appState.sbDeleted && (appState.sbDeleted.orders || []).indexOf(o.id) >= 0) return;
                   if(clearedTime && o.createdAt && new Date(o.createdAt).getTime() < clearedTime) return;
                   if(bucket.some(function(x){ return x.id === o.id; })) return;
-                  if(bucket.some(function(x){ return normName(x.name) === normName(o.name) && x.date === o.date; })) return;
+                  if(bucket.some(function(x){ return orderDayStr(x) === o.date && samePerson(x.name, o.name); })) return;
                   bucket.push(o); changed = true;
                 });
               });
-              if(changed){ resetOrdersForNewDay(); saveState(); renderAll(); }
+              if(changed){ saveState(); renderAll(); }
               return changed;
             })
             .catch(function(){ return false; })
@@ -3250,7 +3308,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
               cv.getContext("2d").drawImage(img,0,0,w,h);
               if(!appState.menuPhotos) appState.menuPhotos = { cafe:"", almoco:"", janta:"" };
               appState.menuPhotos[appState.activeMeal] = cv.toDataURL("image/jpeg", 0.8);
-              saveState(); showMenuPhotoPreview(); showToast("Foto do cardápio adicionada.");
+              if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu'); saveState(); showMenuPhotoPreview(); showToast("Foto do cardápio adicionada.");
             };
             img.src = e.target.result;
           };
@@ -3263,7 +3321,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         }
         function removeMenuPhoto(){
           if(appState.menuPhotos) appState.menuPhotos[appState.activeMeal] = "";
-          saveState(); showMenuPhotoPreview(); showToast("Foto do cardápio removida.");
+          if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu'); saveState(); showMenuPhotoPreview(); showToast("Foto do cardápio removida.");
         }
         function encodeOrderPayload(obj){
           var s = unescape(encodeURIComponent(JSON.stringify(obj)));
@@ -3277,7 +3335,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         function buildOrderLink(){
           var meal = appState.activeMeal;
           var menu = appState.menus[meal] || { dishes: [], sides: [] };
-          var payload = { date: appState.date, meal: meal, dishes: menu.dishes || [], sides: menu.sides || [],
+          var payload = { date: todayStr(), meal: meal, dishes: menu.dishes || [], sides: menu.sides || [],
             employees: allEmployees() || [], teams: appState.teams || [], photo: (appState.menuPhotos && appState.menuPhotos[meal]) || "", cafeDesc: (menu.cafeDesc || ""),
             // Quem não quer feijão e a casa de cada um viajam no link, para a
             // página de pedido já marcar "sem feijão" e a casa da pessoa.
@@ -3293,7 +3351,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         }
         function sendOrderLinkWhatsApp(){
           var mealName = appState.activeMeal === "cafe" ? "Café da Manhã" : (appState.activeMeal === "almoco" ? "Almoço" : "Janta");
-          var msg = "Olá! Faça seu pedido do " + mealName + " (" + appState.date + ") neste link: " + buildOrderLink() + " — escolha seu nome e o que você quer comer.";
+          var msg = "Olá! Faça seu pedido do " + mealName + " (" + todayStr() + ") neste link: " + buildOrderLink() + " — escolha seu nome e o que você quer comer.";
           window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank");
         }
         /* Quem já pediu nesta refeição/data some da lista do link (o pedido
@@ -3304,7 +3362,9 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           return (orderPayload && orderPayload.teams && orderPayload.teams.length) ? orderPayload.teams : [{ name: "Equipe", members: (orderPayload && orderPayload.employees) || [] }];
         }
         function orderPendingMembers(tm){
-          return (tm.members || []).filter(function(n){ return !Object.keys(orderAlreadyNames).some(function(k){ return samePerson(k, n); }); });
+          var reg = [];
+          orderTeamsList().forEach(function(t){ (t.members || []).forEach(function(n){ reg.push(n); }); });
+          return (tm.members || []).filter(function(n){ return !Object.keys(orderAlreadyNames).some(function(k){ return samePerson(k, n, reg); }); });
         }
         function renderOrderNames(){
           if(!orderPayload) return;
@@ -3476,46 +3536,49 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
               })
               .catch(function(){ return []; });
           }
-          return Promise.all([fromDb, fromDrive]).then(function(parts){ return (parts[0] || []).concat(parts[1] || []); });
+          var fromV21 = Promise.resolve([]);
+          try {
+            fromV21 = fetch(SB_URL + "/rest/v1/ref_config?select=chave,valor&chave=like." + encodeURIComponent("v21|order|*"), { headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY } })
+              .then(function(r){ return r.ok ? r.json() : []; })
+              .then(function(rows){
+                return (rows || []).filter(function(x){ return x.valor && !x.valor.del && x.valor.d && x.valor.d.meal === meal && x.valor.d.date === date; })
+                  .map(function(x){ return x.valor.d; });
+              }).catch(function(){ return []; });
+          } catch(e){}
+          return Promise.all([fromDb, fromDrive, fromV21]).then(function(parts){ return (parts[0] || []).concat(parts[1] || []).concat(parts[2] || []); });
         }
         /* Nome adicionado/excluído grava DIRETO no banco na hora (equipes
            em ref_teams + lápides de nome em ref_deleted), sem depender
            só da fila — continua lá ao fechar/abrir e nos outros
            aparelhos. A fila de sincronização continua como reserva. */
         function pushTeamsToDatabase(){
-          if(typeof SB_URL === "undefined" || typeof SB_KEY === "undefined") return Promise.resolve(false);
-          var hdrs = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal" };
-          var now = new Date().toISOString();
-          var teamRows = (appState.teams || []).map(function(t, i){
-            return { nome: t.name || "", ordem: i, members: t.members || [], updated_at: now };
-          }).filter(function(r){ return r.nome; });
-          var jobs = [];
-          if(teamRows.length) jobs.push(fetch(SB_URL + "/rest/v1/ref_teams?on_conflict=nome", { method: "POST", headers: hdrs, body: JSON.stringify(teamRows) }).catch(function(){}));
-          var tombs = ((appState.sbDeleted && appState.sbDeleted.names) || []).map(function(k){
-            return { id: "names:" + k, colecao: "names", chave: String(k), updated_at: now };
-          });
-          if(tombs.length) jobs.push(fetch(SB_URL + "/rest/v1/ref_deleted?on_conflict=id", { method: "POST", headers: hdrs, body: JSON.stringify(tombs) }).catch(function(){}));
-          /* nome/equipe presente de novo: retira a lápide dele do banco */
-          var present = [];
-          allEmployees().forEach(function(n){ present.push("names:" + normName(n)); });
-          (appState.teams || []).forEach(function(t){ present.push("teams:" + t.name); });
-          present.forEach(function(id){
-            jobs.push(fetch(SB_URL + "/rest/v1/ref_deleted?id=eq." + encodeURIComponent(id), { method: "DELETE", headers: hdrs }).catch(function(){}));
-          });
-          return Promise.all(jobs).then(function(){ return true; }).catch(function(){ return false; });
+          /* Equipes/nomes gravam nos registros v21 (isolados do aparelho
+             velho). Aqui so dispara o ciclo; a fila confirma o envio. */
+          if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('team');
+          if (typeof window.__refSbCycle === 'function') window.__refSbCycle();
+          return Promise.resolve(true);
         }
         function sendOrderToDatabase(order){
-          /* Pedido do link sobe DIRETO para o banco (ref_orders), que é de
-             onde o sistema do Claudinho sincroniza. Antes ele ia só para o
-             Google/Drive e podia nunca aparecer no sistema dele. */
+          /* Pedido grava DIRETO no registro v21 do banco e confere a
+             resposta. Espelho em ref_orders para links antigos enxergarem.
+             Devolve true somente se o banco aceitou. */
           if(typeof SB_URL === "undefined" || typeof SB_KEY === "undefined") return Promise.resolve(false);
+          var hdrs = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=representation" };
+          var rec = { chave: "v21|order|" + order.id, valor: { d: order, u: new Date().toISOString(), del: false } };
           var row = { id: order.id, meal: order.meal, date: order.date, name: order.name, dish: order.dish,
             sides: order.sides || [], size: order.size || "", obs: order.obs || "", kind: order.kind || "marmita",
             no_beans: !!order.noBeans, house: order.house || "", created_at: order.createdAt, updated_at: new Date().toISOString() };
-          return fetch(SB_URL + "/rest/v1/ref_orders?on_conflict=id", { method: "POST",
-            headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal" },
-            body: JSON.stringify(row) })
-            .then(function(r){ return !!r.ok; }).catch(function(){ return false; });
+          return fetch(SB_URL + "/rest/v1/ref_config?on_conflict=chave", { method: "POST", headers: hdrs, body: JSON.stringify(rec) })
+            .then(function(r){ return r.ok ? r.json() : null; })
+            .then(function(rows){
+              var ok = Array.isArray(rows) && rows.some(function(x){ return x.chave === rec.chave; });
+              if(ok){
+                fetch(SB_URL + "/rest/v1/ref_orders?on_conflict=id", { method: "POST", headers: hdrs, body: JSON.stringify(row) }).catch(function(){});
+                /* baseline local: este registro ja esta no banco */
+                try { if (typeof window.__refV21MarkPushed === 'function') window.__refV21MarkPushed('order|' + order.id, order); } catch(e){}
+              }
+              return ok;
+            }).catch(function(){ return false; });
         }
         function submitPublicOrder(){
           if(orderSubmitting) return; // trava contra duplo clique/toque
@@ -3545,7 +3608,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
           fetchServerMealOrders(orderPayload.meal, orderPayload.date).then(function(list){
             if(list){
               var found = null;
-              list.forEach(function(o){ if(!found && o && samePerson(o.name, name)) found = o; });
+              var _reg=[]; orderTeamsList().forEach(function(t){ (t.members||[]).forEach(function(n){ _reg.push(n); }); }); list.forEach(function(o){ if(!found && o && samePerson(o.name, name, _reg)) found = o; });
               if(found){ showAlreadyOrdered(found); unlockBtn(); return; }
             }
             // 2) Enviar (o servidor barra de novo se já existir — o retry
@@ -3604,842 +3667,443 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
     </script>
 <script>
 /* ==========================================================================
-   SINCRONIZAÇÃO COM O SUPABASE (banco de dados da Central)
-   --------------------------------------------------------------------------
-   Migração do Controle de Refeições para o Supabase (2026-12-10). Modelo:
-   o módulo de sincronização do Controle de Período de Experiência (v14/v17)
-   e da MK — fila de saída (outbox) em localStorage, mapa de sincronização
-   (meta) com hash por linha, flush (upsert/DELETE) + pull (mescla por
-   updated_at, última escrita vence).
-
-   PROTEÇÃO CONTRA APARELHO EM BRANCO (localVazio): se a lista local de uma
-   coleção estiver vazia mas o mapa de sincronização do aparelho tiver
-   chaves, o aplicativo NÃO enfileira deletes — descarta só o registro
-   antigo e deixa o próximo pull baixar do banco de novo. Foi um bug real no
-   Controle de Experiência (um aparelho em branco apagou o banco duas vezes);
-   aqui a proteção já nasce junto. Para pedidos, equipes e casas as lápides
-   (ref_deleted) cobrem o caso: o apagamento intencional propaga pela
-   lápide mesmo quando o DELETE da linha é bloqueado pela proteção.
-
-   REMOÇÃO REMOTA NO PULL (v17): se um item que este aparelho já tinha foi
-   apagado do banco por outro aparelho, ele sai daqui também — senão, ao
-   editar a cópia velha, o upsert o ressuscitaria no banco. Proteções: só
-   depois de um ciclo completo bem-sucedido; só itens no mapa e sem upsert
-   pendente na outbox; nunca com o limite de 1000 linhas cheio; nunca o
-   registro de lápides (só-crescente); a remoção é só local, sem enfileirar
-   DELETE e sem gerar lápide.
-
-   A sincronização NUNCA pode quebrar o aplicativo: todo este bloco roda
-   dentro de um try/catch, cada requisição tem timeout curto (8s) e falha
-   só adia a próxima tentativa. Sem internet, os dados continuam salvos
-   neste aparelho e são enviados quando a conexão voltar (as mudanças são
-   enfileiradas mesmo offline).
-
-   O Google Drive / Apps Script continua ligado como reserva (não foi
-   removido). A sincronização com o Supabase roda em paralelo e não depende
-   dele.
-
-   Ganchos: o aplicativo grava o estado local em saveState() — e toda
-   mudança de dados passa por lá. Este módulo embrulha saveState() e
-   loadState() para rodar onLocalChange() depois de cada gravação e de cada
-   carregamento. Pedidos feitos pelo link público entram pela
-   queuePublicOrder(), que recarrega e salva o estado, então também passam
-   por aqui. Na página pública do link, o ciclo só envia a fila (flush);
-   o pull não roda lá, para não mexer na página de pedido.
+   SINCRONIZACAO v21 — BANCO COMO FONTE DA VERDADE (correcao definitiva)
+   Causa raiz: cada aparelho empurrava o ESTADO INTEIRO com carimbo novo;
+   aparelho desatualizado sobrescrevia o banco a cada ciclo, nome excluido
+   voltava, nome novo sumia, reserva substituia o estado inteiro.
+   v21: registros INDIVIDUAIS em ref_config, chave "v21|<tipo>|<id>",
+   valor { d, u, del }. Aparelho antigo nao conhece essas chaves: nao le,
+   nao apaga, nao sobrescreve. Pull antes de push; banco vence, exceto
+   edicao explicita pendente mais nova. Equipes/cardapio/casas/pessoas/
+   totais so sobem com baseline do pull ou edicao explicita. Exclusao
+   intencional vira lapide. Reserva/tabela antiga so resgatam pedido de
+   HOJE que falta.
    ========================================================================== */
 (function () {
   try {
     if (typeof appState === "undefined" || typeof saveState !== "function" ||
-        typeof loadState !== "function" || typeof renderAll !== "function" ||
-        typeof normName !== "function") return;
-
+        typeof loadState !== "function" || typeof renderAll !== "function") return;
     var SB_URL = "https://pxgseazqbdsiqinrosio.supabase.co";
-    /* mesma chave pública anon já usada pela trava de login e pelo
-       rastreador de uso deste aplicativo (chave pública por desenho) */
     var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4Z3NlYXpxYmRzaXFpbnJvc2lvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MTMwNzksImV4cCI6MjExMjQ4OTA3OX0.D00byY4-gl_cq_DErYjOj2E335kQTkjDSz4e8VXgTPo";
-    var META_KEY = "refeicoes-sb-meta-v1";
-    var OUTBOX_KEY = "refeicoes-sb-outbox-v1";
-    var PULL_LIMIT = 1000;
-    var NET_TIMEOUT = 8000;
-    var syncState = { running: false, lastError: null };
-    var booted = false;      /* true depois do primeiro loadState */
-    var cicloCompletoOK = false;
-    /* Aparelho novo (sem estado local guardado): o que o aplicativo mostra
-       antes do primeiro pull são os PADRÕES do arquivo (24 nomes de
-       exemplo, cardápios de exemplo) — e nunca podem subir para o banco.
-       Por isso o onLocalChange fica travado até o primeiro pull completo
-       (firstPullDone) num aparelho sem estado guardado. Depois do pull, o
-       que estava só neste aparelho (ex.: pedido feito offline) é
-       enfileirado pelo onLocalChange que roda no fim do pull. */
-    var hadStoredState = false;
-    try { var _sk = (typeof STORAGE_KEY !== "undefined") ? STORAGE_KEY : "marmita_sistema_v4_data"; hadStoredState = !!localStorage.getItem(_sk); } catch (e) {}
-    var firstPullDone = false;
-
-    /* ---------------- utilidades ---------------- */
-    function el(id) { return document.getElementById(id); }
-    function nowIso() { try { return new Date().toISOString(); } catch (e) { return ""; } }
-    function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
-    function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-    function rowHash(o) {
-      var s = JSON.stringify(o);
-      var h = 0;
-      for (var i = 0; i < s.length; i++) { h = ((h << 5) - h + s.charCodeAt(i)) | 0; }
-      return (h >>> 0).toString(36);
-    }
-    function strVal(v) { return (v === undefined || v === null) ? "" : String(v); }
-    function arrVal(v) { return Array.isArray(v) ? v : []; }
-    function isPublicPage() {
-      try { return !!(new URLSearchParams(location.search).get("pedido")); } catch (e) { return false; }
-    }
-    function ensureDeleted() {
-      if (!appState.sbDeleted || typeof appState.sbDeleted !== "object") appState.sbDeleted = {};
-      ["orders", "teams", "houses", "people", "menus", "history", "names"].forEach(function (c) {
-        if (!Array.isArray(appState.sbDeleted[c])) appState.sbDeleted[c] = [];
+    var META_KEY="refeicoes-v21-meta", OUTBOX_KEY="refeicoes-v21-outbox",
+        TOMBS_KEY="refeicoes-v21-tombs", DIRTY_KEY="refeicoes-v21-dirty";
+    var booted=false, running=false, firstPullDone=false, lastError=null;
+    function el(id){ return document.getElementById(id); }
+    function nowIso(){ return new Date().toISOString(); }
+    function lsGet(k){ try{return JSON.parse(localStorage.getItem(k)||"null");}catch(e){return null;} }
+    function lsSet(k,v){ try{localStorage.setItem(k,JSON.stringify(v));}catch(e){} }
+    function hash(o){ var s=JSON.stringify(o),h=0; for(var i=0;i<s.length;i++)h=((h<<5)-h+s.charCodeAt(i))|0; return (h>>>0).toString(36); }
+    function isPublicPage(){ try{return !!(new URLSearchParams(location.search).get("pedido"));}catch(e){return false;} }
+    function loadMeta(){ var m=lsGet(META_KEY); return (m&&m.map)?m:{map:{},lastOk:null}; }
+    function saveMeta(m){ lsSet(META_KEY,m); }
+    function loadOutbox(){ var o=lsGet(OUTBOX_KEY); return Array.isArray(o)?o:[]; }
+    function saveOutbox(o){ lsSet(OUTBOX_KEY,o); }
+    function loadTombs(){ var t=lsGet(TOMBS_KEY); return (t&&typeof t==="object")?t:{}; }
+    function saveTombs(t){ lsSet(TOMBS_KEY,t); }
+    function loadDirty(){ var d=lsGet(DIRTY_KEY); return (d&&typeof d==="object")?d:{}; }
+    function markDirty(type){ var d=loadDirty(); d[type]=nowIso(); lsSet(DIRTY_KEY,d); }
+    window.__refV21Dirty=markDirty;
+    function ensureDeleted(){
+      if(!appState.sbDeleted||typeof appState.sbDeleted!=="object") appState.sbDeleted={};
+      ["orders","teams","houses","people","menus","history","names"].forEach(function(c){
+        if(!Array.isArray(appState.sbDeleted[c])) appState.sbDeleted[c]=[];
       });
     }
-    function isTombstoned(colecao, chave) {
+    function setStatus(){
+      var s=el("refSbStatus"); if(!s) return;
+      var pend=loadOutbox().length;
+      if(running){ s.textContent="Sincronizando com o banco de dados…"; return; }
+      if(typeof navigator!=="undefined"&&navigator.onLine===false){
+        s.textContent="Sem internet — salvo neste aparelho"+(pend?" ("+pend+" aguardando subir)":"")+". Sobe sozinho quando a conexão voltar."; return;
+      }
+      if(pend){ s.textContent="⏳ "+pend+" item(ns) aguardando subir para o banco — não feche o aplicativo."; return; }
+      var m=loadMeta();
+      if(m.lastOk){ var d=new Date(m.lastOk);
+        s.textContent="Sincronizado com o banco de dados às "+("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)+"."; return; }
+      s.textContent=lastError?"Não foi possível sincronizar agora — tentando de novo em breve.":"Ainda não sincronizado — salvo no aparelho.";
+    }
+    function localRecords(){
+      var out={};
+      ["cafe","almoco","janta"].forEach(function(meal){
+        (appState.orders[meal]||[]).forEach(function(o){
+          if(!o||!o.id) return; var c={}; for(var k in o)c[k]=o[k]; c.meal=meal;
+          out["order|"+o.id]={type:"order",key:String(o.id),data:c};
+        });
+      });
+      (appState.history||[]).forEach(function(h){
+        if(h&&h.id) out["history|"+h.id]={type:"history",key:String(h.id),data:h};
+      });
+      (appState.teams||[]).forEach(function(t,i){
+        if(t&&t.name) out["team|"+t.name]={type:"team",key:t.name,data:{name:t.name,members:t.members||[],ordem:i}};
+      });
+      Object.keys(appState.peopleMeta||{}).forEach(function(k){
+        var m=appState.peopleMeta[k]||{};
+        out["people|"+k]={type:"people",key:k,data:{key:k,house:m.house||"",phone:m.phone||"",noBeans:!!m.noBeans}};
+      });
+      (appState.houses||[]).forEach(function(h,i){
+        out["house|"+h]={type:"house",key:h,data:{name:h,ordem:i}};
+      });
+      ["cafe","almoco","janta"].forEach(function(meal){
+        var m=(appState.menus&&appState.menus[meal])||{};
+        out["menu|"+meal]={type:"menu",key:meal,data:{meal:meal,dishes:m.dishes||[],sides:m.sides||[],
+          standardDesc:m.standardDesc||"",cafeDesc:m.cafeDesc||"",
+          photo:(appState.menuPhotos&&appState.menuPhotos[meal])||""}};
+      });
+      out["prev|prevTotals"]={type:"prev",key:"prevTotals",data:{valor:appState.prevTotals||{cafe:0,almoco:0,janta:0}}};
       ensureDeleted();
-      var arr = appState.sbDeleted[colecao] || [];
-      return arr.indexOf(String(chave)) >= 0;
-    }
-
-    /* ---------------- formato das linhas (aparelho <-> banco) ---------------- */
-    function orderToRow(o, u) {
-      return {
-        id: strVal(o.id), meal: strVal(o.meal || ""),
-        date: strVal(o.date || ""), name: o.name || "", dish: o.dish || "",
-        sides: arrVal(o.sides), size: o.size || "", obs: o.obs || "",
-        kind: o.kind || "marmita", no_beans: !!o.noBeans,
-        house: (Object.prototype.hasOwnProperty.call(o, "house") ? (o.house || "") : ""),
-        created_at: o.createdAt || null, updated_at: u
-      };
-    }
-    function orderFromRow(r) {
-      return {
-        id: strVal(r.id), meal: strVal(r.meal || ""),
-        date: strVal(r.date || ""), name: r.name || "", dish: r.dish || "",
-        sides: arrVal(r.sides), size: r.size || "", obs: r.obs || "",
-        kind: r.kind || "marmita", noBeans: !!r.no_beans,
-        house: (r.house === null || r.house === undefined) ? "" : String(r.house),
-        createdAt: r.created_at || ""
-      };
-    }
-    function historyToRow(h, u) {
-      var r = orderToRow(h, u);
-      r.team = h.team || "";
-      return r;
-    }
-    function historyFromRow(r) {
-      var o = orderFromRow(r);
-      o.team = r.team || "";
-      return o;
-    }
-    function teamToRow(t, u) {
-      return { nome: t.name || "", ordem: (typeof t.ordem === "number" ? t.ordem : 0), members: arrVal(t.members), updated_at: u };
-    }
-    function teamFromRow(r) {
-      return { name: r.nome || "", members: arrVal(r.members), ordem: (typeof r.ordem === "number" ? r.ordem : 0) };
-    }
-    function peopleToRow(p, u) {
-      return { chave: p.key || "", nome: p.nome || "", house: p.house || "", phone: p.phone || "", no_beans: !!p.noBeans, updated_at: u };
-    }
-    function peopleFromRow(r) {
-      return { key: r.chave || "", nome: r.nome || "", house: r.house || "", phone: r.phone || "", noBeans: !!r.no_beans };
-    }
-    function houseToRow(h, u) {
-      return { nome: h.name || "", ordem: (typeof h.ordem === "number" ? h.ordem : 0), updated_at: u };
-    }
-    function houseFromRow(r) {
-      return { name: r.nome || "", ordem: (typeof r.ordem === "number" ? r.ordem : 0) };
-    }
-    function menuToRow(m, u) {
-      return { refeicao: m.meal || "", dishes: arrVal(m.dishes), sides: arrVal(m.sides), standard_desc: m.standardDesc || "", cafe_desc: m.cafeDesc || "", photo: m.photo || "", updated_at: u };
-    }
-    function menuFromRow(r) {
-      return { meal: r.refeicao || "", dishes: arrVal(r.dishes), sides: arrVal(r.sides), standardDesc: r.standard_desc || "", cafeDesc: r.cafe_desc || "", photo: r.photo || "" };
-    }
-    function configToRow(c, u) {
-      return { chave: c.chave || "", valor: (c.valor === undefined ? null : c.valor), updated_at: u };
-    }
-    function configFromRow(r) {
-      return { chave: r.chave || "", valor: r.valor };
-    }
-    function deletedToRow(d, u) {
-      return { id: d.id || "", colecao: d.colecao || "", chave: d.chave || "", updated_at: u };
-    }
-    function deletedFromRow(r) {
-      return { id: r.id || "", colecao: r.colecao || "", chave: r.chave || "" };
-    }
-
-    /* ---------------- listas locais (o que o aplicativo tem) ---------------- */
-    function ordersList() {
-      var out = [];
-      ["cafe", "almoco", "janta"].forEach(function (meal) {
-        (appState.orders[meal] || []).forEach(function (o) {
-          if (!o || !o.id) return;
-          var c = {};
-          for (var k in o) c[k] = o[k];
-          c.meal = meal;
-          out.push(c);
-        });
+      (appState.sbDeleted.names||[]).forEach(function(k){
+        out["nameDel|"+k]={type:"nameDel",key:String(k),data:{name:String(k)}};
       });
       return out;
     }
-    function teamsList() {
-      return (appState.teams || []).map(function (t, i) {
-        return { name: t.name || "", members: arrVal(t.members), ordem: i };
-      });
+    function canPush(recKey,rec,meta){
+      if(rec.type==="order"||rec.type==="history"||rec.type==="nameDel") return true;
+      if(meta.map[recKey]) return true;
+      return !!loadDirty()[rec.type];
     }
-    function peopleList() {
-      var out = [];
-      var pm = appState.peopleMeta || {};
-      Object.keys(pm).forEach(function (k) {
-        var m = pm[k] || {};
-        var nome = k;
-        try { if (typeof canonicalPersonName === "function") { nome = canonicalPersonName(k) || k; } } catch (e) {}
-        out.push({ key: k, nome: nome, house: m.house || "", phone: m.phone || "", noBeans: !!m.noBeans });
-      });
-      return out;
-    }
-    function housesList() {
-      return (appState.houses || []).map(function (h, i) { return { name: h, ordem: i }; });
-    }
-    function menusList() {
-      var out = [];
-      ["cafe", "almoco", "janta"].forEach(function (meal) {
-        var m = (appState.menus && appState.menus[meal]) || {};
-        out.push({
-          meal: meal, dishes: arrVal(m.dishes), sides: arrVal(m.sides),
-          standardDesc: m.standardDesc || "", cafeDesc: m.cafeDesc || "",
-          photo: (appState.menuPhotos && appState.menuPhotos[meal]) || ""
-        });
-      });
-      return out;
-    }
-    function configList() {
-      return [
-        { chave: "date", valor: appState.date || "" },
-        { chave: "activeMeal", valor: appState.activeMeal || "almoco" },
-        { chave: "reportMode", valor: appState.reportMode || "full" },
-        { chave: "clearedAt", valor: appState.clearedAt || "" },
-        { chave: "prevTotals", valor: appState.prevTotals || { cafe: 0, almoco: 0, janta: 0 } }
-      ];
-    }
-    function deletedList() {
-      ensureDeleted();
-      var out = [];
-      Object.keys(appState.sbDeleted).forEach(function (colecao) {
-        (appState.sbDeleted[colecao] || []).forEach(function (chave) {
-          out.push({ id: colecao + ":" + String(chave), colecao: colecao, chave: String(chave) });
-        });
-      });
-      return out;
-    }
-
-    /* ---------------- tabelas (a ordem do pull importa: ref_deleted por último,
-       para as lápides removerem os registros depois de aplicados) ---------------- */
-    var TABLES = [
-      { key: "orders", table: "ref_orders", keyCol: "id", keyField: "id",
-        list: ordersList, toRow: orderToRow, fromRow: orderFromRow },
-      { key: "history", table: "ref_history", keyCol: "id", keyField: "id",
-        list: function () { return appState.history || []; },
-        toRow: historyToRow, fromRow: historyFromRow },
-      { key: "teams", table: "ref_teams", keyCol: "nome", keyField: "name",
-        list: teamsList, toRow: teamToRow, fromRow: teamFromRow },
-      { key: "people", table: "ref_people", keyCol: "chave", keyField: "key",
-        list: peopleList, toRow: peopleToRow, fromRow: peopleFromRow },
-      { key: "houses", table: "ref_houses", keyCol: "nome", keyField: "name",
-        list: housesList, toRow: houseToRow, fromRow: houseFromRow },
-      { key: "menus", table: "ref_menus", keyCol: "refeicao", keyField: "meal",
-        list: menusList, toRow: menuToRow, fromRow: menuFromRow },
-      { key: "config", table: "ref_config", keyCol: "chave", keyField: "chave",
-        list: configList, toRow: configToRow, fromRow: configFromRow },
-      { key: "deleted", table: "ref_deleted", keyCol: "id", keyField: "id",
-        list: deletedList, toRow: deletedToRow, fromRow: deletedFromRow }
-    ];
-
-    /* ---------------- mapa + fila de saída ---------------- */
-    function loadMeta() { var m = lsGet(META_KEY); return (m && m.map) ? m : { map: {}, lastOk: null, lastPull: null }; }
-    function saveMeta(m) { lsSet(META_KEY, m); }
-    function loadOutbox() { var o = lsGet(OUTBOX_KEY); return Array.isArray(o) ? o : []; }
-    function saveOutbox(o) { lsSet(OUTBOX_KEY, o); }
-    function enqueueOutbox(table, k, op) {
-      var o = loadOutbox();
-      o.push({ t: table, k: k, op: op });
+    function enqueue(recKey,op){
+      var o=loadOutbox();
+      if(!o.some(function(x){return x.k===recKey&&x.op===op;})) o.push({k:recKey,op:op,u:nowIso()});
       saveOutbox(o);
     }
-    function keyOf(def, row) {
-      if (def.keyFn) return def.keyFn(row);
-      var v = row[def.keyField];
-      return (v === undefined || v === null) ? "" : String(v);
-    }
-
-    /* ---------------- indicador de estado ---------------- */
-    function setStatus() {
-      var s = el("refSbStatus");
-      if (!s) return;
-      if (syncState.running) { s.textContent = "Sincronizando com o banco de dados…"; return; }
-      if (typeof navigator !== "undefined" && navigator.onLine === false) {
-        s.textContent = "Sem internet — os dados estão salvos neste aparelho e serão enviados quando a conexão voltar.";
-        return;
-      }
-      var m = loadMeta();
-      if (m.lastOk) {
-        var d = new Date(m.lastOk);
-        var hh = ("0" + d.getHours()).slice(-2), mm = ("0" + d.getMinutes()).slice(-2);
-        s.textContent = "Sincronizado com o banco de dados às " + hh + ":" + mm + ".";
-        return;
-      }
-      if (syncState.lastError) {
-        s.textContent = "Não foi possível sincronizar agora — tentando de novo em breve. Os dados estão salvos neste aparelho.";
-        return;
-      }
-      s.textContent = "Ainda não sincronizado com o banco de dados — salvo no aparelho.";
-    }
-
-    /* ---------------- exclusão intencional (lápide) ----------------
-       Chamar ANTES do saveState(), com o item já fora da lista local.
-       Enfileira o DELETE da linha, tira a chave do mapa e grava a lápide
-       (que também vai para a fila como upsert de ref_deleted). Sem isso,
-       a proteção localVazio bloquearia o DELETE quando a exclusão esvazia
-       a lista (ex.: arquivar o último pedido da refeição) e o item
-       ressuscitaria no próximo pull. */
-    function sbRegistrarExclusao(defKey, key) {
-      try {
-        var def = null;
-        TABLES.forEach(function (d) { if (d.key === defKey) def = d; });
-        if (!def || key === undefined || key === null || String(key) === "") return;
-        key = String(key);
-        var m = loadMeta();
-        if (m.map[defKey]) delete m.map[defKey][key];
-        saveMeta(m);
-        enqueueOutbox(def.table, key, "delete");
-        ensureDeleted();
-        if (!Array.isArray(appState.sbDeleted[defKey])) appState.sbDeleted[defKey] = [];
-        if (appState.sbDeleted[defKey].indexOf(key) < 0) appState.sbDeleted[defKey].push(key);
-        enqueueOutbox("ref_deleted", defKey + ":" + key, "upsert");
-      } catch (e) { /* a lápide nunca pode quebrar a exclusão */ }
-    }
-
-    /* ---------------- detectar mudanças locais ---------------- */
-    function onLocalChange() {
-      try {
-        /* Aparelho novo sem estado guardado e sem nenhum pull completo:
-           não enfileirar nada — os padrões do arquivo não podem subir. */
-        if (!hadStoredState && !firstPullDone) return;
-        /* As mudanças são enfileiradas mesmo offline: a fila fica no
-           aparelho e o flush envia quando a internet voltar. */
-        var m = loadMeta(), has = false;
-        TABLES.forEach(function (def) {
-          var list = def.list();
-          var map = m.map[def.key] || (m.map[def.key] = {});
-          /* PROTEÇÃO localVazio: lista local vazia mas o mapa tem chaves
-             significa aparelho limpo/restaurado — NÃO enfileirar deletes.
-             Descarta só o registro antigo e deixa o próximo pull baixar do
-             banco de novo. */
-          var localVazio = !list.length && Object.keys(map).length;
-          if (localVazio) {
-            m.map[def.key] = {};
-            return;
-          }
-          var seen = {};
-          list.forEach(function (row) {
-            var k = keyOf(def, row);
-            if (!k) return;
-            seen[k] = true;
-            var rowOut = def.toRow(row, (map[k] && map[k].u) || nowIso());
-            var h = rowHash(rowOut);
-            if (!map[k] || map[k].h !== h) {
-              map[k] = { h: h, u: nowIso() };
-              enqueueOutbox(def.table, k, "upsert");
-              has = true;
-            }
-          });
-          /* NAO enfileirar DELETE so porque a chave nao esta neste
-             aparelho: aparelho desatualizado (lista antiga) apagava
-             equipes/pedidos do banco ao sincronizar. Exclusao de
-             verdade ja enfileira o DELETE + lapide via
-             sbRegistrarExclusao nos botoes de excluir. */
+    function dequeue(recKey){ saveOutbox(loadOutbox().filter(function(x){return x.k!==recKey;})); }
+    function onLocalChange(){
+      try{
+        if(!booted||isPublicPage()) return;
+        var meta=loadMeta(),recs=localRecords(),has=false;
+        Object.keys(recs).forEach(function(rk){
+          var rec=recs[rk],h=hash(rec.data),base=meta.map[rk];
+          if(base&&base.h===h&&!base.del) return;
+          if(!canPush(rk,rec,meta)) return;
+          enqueue(rk,"upsert"); has=true;
         });
-        saveMeta(m);
-        if (has) scheduleFlush();
+        Object.keys(loadTombs()).forEach(function(rk){ enqueue(rk,"delete"); has=true; });
+        if(has) scheduleCycle();
         setStatus();
-      } catch (e) { /* sincronização nunca pode quebrar o aplicativo */ }
+      }catch(e){}
     }
-
-    /* ---------------- rede (com timeout curto, nunca trava) ---------------- */
-    function req(url, opts) {
-      var c = null;
-      try { c = new AbortController(); } catch (e) {}
-      var timer = null;
-      if (c) { timer = setTimeout(function () { try { c.abort(); } catch (e) {} }, NET_TIMEOUT); }
-      var o = opts || {};
-      o.headers = o.headers || {};
-      o.headers.apikey = SB_KEY;
-      o.headers.Authorization = "Bearer " + SB_KEY;
-      if (c) o.signal = c.signal;
-      return fetch(url, o).then(function (r) { if (timer) clearTimeout(timer); return r; }, function (err) { if (timer) clearTimeout(timer); throw err; });
+    var TYPEMAP={orders:"order",history:"history",teams:"team",houses:"house",people:"people",menus:"menu",names:"nameDel"};
+    function registrarExclusao(defKey,key){
+      try{
+        var type=TYPEMAP[defKey]; if(!type||key===undefined||key===null||String(key)==="") return;
+        var rk=type+"|"+String(key);
+        var tombs=loadTombs(); tombs[rk]={u:nowIso()}; saveTombs(tombs);
+        ensureDeleted();
+        if(Array.isArray(appState.sbDeleted[defKey])&&appState.sbDeleted[defKey].indexOf(String(key))<0)
+          appState.sbDeleted[defKey].push(String(key));
+        enqueue(rk,"delete"); scheduleCycle();
+      }catch(e){}
     }
-    function tableDef(table) { for (var i = 0; i < TABLES.length; i++) { if (TABLES[i].table === table) return TABLES[i]; } return null; }
-    function findLocal(def, key) {
-      var list = def.list();
-      for (var i = 0; i < list.length; i++) { if (keyOf(def, list[i]) === key) return list[i]; }
-      return null;
+    window.__refSbRegistrar=registrarExclusao;
+    window.__refV21MarkPushed=function(recKey,data){
+      var meta=loadMeta(); meta.map[recKey]={h:hash(data),u:nowIso(),del:false}; saveMeta(meta); dequeue(recKey);
+    };
+    function req(path,opts){
+      var o=opts||{}; o.headers=o.headers||{};
+      o.headers.apikey=SB_KEY; o.headers.Authorization="Bearer "+SB_KEY;
+      var timer=null;
+      try{ var c=new AbortController(); timer=setTimeout(function(){try{c.abort();}catch(e){}},10000); o.signal=c.signal; }catch(e){}
+      return fetch(SB_URL+"/rest/v1/"+path,o).then(function(r){ if(timer)clearTimeout(timer); return r; },
+        function(err){ if(timer)clearTimeout(timer); throw err; });
     }
-
-    /* Envia a fila de saída, um por vez. Se qualquer envio falhar, para e
-       deixa o restante para a próxima tentativa. */
-    function flushOutbox() {
-      if (typeof navigator !== "undefined" && navigator.onLine === false) return Promise.resolve(false);
-      var o = loadOutbox();
-      if (!o.length) return Promise.resolve(true);
-      /* mesma linha várias vezes: só a última operação vale */
-      var dedup = {}, order = [];
-      o.forEach(function (x) { var k = x.t + "|" + x.k; if (!dedup[k]) order.push(k); dedup[k] = x; });
-      var items = order.map(function (k) { return dedup[k]; });
-      var chain = Promise.resolve(true);
-      items.forEach(function (entry) {
-        chain = chain.then(function (ok) {
-          if (!ok) return false;
-          var def = tableDef(entry.t);
-          if (!def) return true;
-          if (entry.op === "delete") {
-            var url = SB_URL + "/rest/v1/" + entry.t + "?" + def.keyCol + "=eq." + encodeURIComponent(entry.k);
-            return req(url, { method: "DELETE", headers: { Prefer: "return=minimal" } }).then(function (r) {
-              if (r.ok || r.status === 404) { removeFromOutbox(entry); return true; }
-              return false;
-            }, function () { return false; });
+    function upsertRecord(rk,valor){
+      return req("ref_config?on_conflict=chave",{method:"POST",
+        headers:{"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation"},
+        body:JSON.stringify({chave:"v21|"+rk,valor:valor})})
+        .then(function(r){ return r.ok?r.json():null; })
+        .then(function(rows){ return Array.isArray(rows)&&rows.some(function(x){return x.chave==="v21|"+rk;}); });
+    }
+    function mirrorUpsert(rec){
+      try{
+        if(rec.type==="order"){
+          var o=rec.data;
+          req("ref_orders?on_conflict=id",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=minimal"},
+            body:JSON.stringify({id:o.id,meal:o.meal,date:o.date,name:o.name,dish:o.dish,sides:o.sides||[],size:o.size||"",
+              obs:o.obs||"",kind:o.kind||"marmita",no_beans:!!o.noBeans,house:o.house||"",
+              created_at:o.createdAt||null,updated_at:nowIso()})}).catch(function(){});
+        }
+      }catch(e){}
+    }
+    function mirrorDelete(rk){
+      try{
+        if(rk.indexOf("order|")===0)
+          req("ref_orders?id=eq."+encodeURIComponent(rk.slice(6)),{method:"DELETE",headers:{Prefer:"return=minimal"}}).catch(function(){});
+      }catch(e){}
+    }
+    function flush(){
+      var items=loadOutbox().slice();
+      if(!items.length) return Promise.resolve(true);
+      var recs=localRecords(),meta=loadMeta(),tombs=loadTombs();
+      var chain=Promise.resolve(true);
+      items.forEach(function(entry){
+        chain=chain.then(function(ok){
+          if(!ok) return false;
+          var rk=entry.k;
+          if(entry.op==="delete"||tombs[rk]){
+            var recNow=recs[rk];
+            if(recNow&&rk.indexOf("nameDel|")!==0){
+              delete tombs[rk]; saveTombs(tombs); dequeue(rk); enqueue(rk,"upsert"); return true;
+            }
+            var u=(tombs[rk]&&tombs[rk].u)||nowIso();
+            return upsertRecord(rk,{d:null,u:u,del:true}).then(function(done){
+              if(!done) return false;
+              meta.map[rk]={h:"",u:u,del:true}; saveMeta(meta);
+              delete tombs[rk]; saveTombs(tombs); dequeue(rk); mirrorDelete(rk);
+              return true;
+            });
           }
-          var item = findLocal(def, entry.k);
-          if (!item) { removeFromOutbox(entry); return true; } /* apagado depois de enfileirar */
-          var m = loadMeta();
-          var u = (m.map[def.key] && m.map[def.key][entry.k] && m.map[def.key][entry.k].u) || nowIso();
-          var row = def.toRow(item, u);
-          var url2 = SB_URL + "/rest/v1/" + entry.t + "?on_conflict=" + def.keyCol;
-          return req(url2, { method: "POST", headers: { "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(row) }).then(function (r) {
-            if (r.ok) { removeFromOutbox(entry); return true; }
-            return false;
-          }, function () { return false; });
+          var rec=recs[rk];
+          if(!rec){ dequeue(rk); return true; }
+          var u2=nowIso();
+          return upsertRecord(rk,{d:rec.data,u:u2,del:false}).then(function(done){
+            if(!done) return false;
+            meta.map[rk]={h:hash(rec.data),u:u2,del:false}; saveMeta(meta); dequeue(rk);
+            mirrorUpsert(rec);
+            return true;
+          });
         });
       });
       return chain;
     }
-    function removeFromOutbox(entry) {
-      var o = loadOutbox().filter(function (x) { return !(x.t === entry.t && x.k === entry.k && x.op === entry.op); });
-      saveOutbox(o);
-    }
-
-    /* ---------------- baixar e mesclar (vale a mais recente) ---------------- */
-    function pullAll() {
-      if (typeof navigator !== "undefined" && navigator.onLine === false) return Promise.resolve(false);
-      var chain = Promise.resolve(true);
-      var changed = false;
-      var todasOK = true; /* só vira false se alguma tabela falhar neste pull */
-      TABLES.forEach(function (def) {
-        chain = chain.then(function () {
-          return req(SB_URL + "/rest/v1/" + def.table + "?select=*&limit=" + PULL_LIMIT, { method: "GET" }).then(function (r) {
-            if (!r.ok) { todasOK = false; return; }
-            return r.json().then(function (rows) {
-              if (!Array.isArray(rows)) { todasOK = false; return; }
-              try {
-                if (!window._remoteKeys) window._remoteKeys = {};
-                var rk = {};
-                rows.forEach(function (rrow) { rk[String(rrow[def.keyCol])] = true; });
-                window._remoteKeys[def.key] = rk;
-              } catch (e) {}
-              var m = loadMeta();
-              if (!m.map[def.key]) m.map[def.key] = {};
-              rows.forEach(function (rrow) {
-                var local = def.fromRow(rrow);
-                var k = keyOf(def, local);
-                if (!k) return;
-                var remoteU = rrow.updated_at || "";
-                var meta = m.map[def.key][k];
-                var pendenteLocal = loadOutbox().some(function (x) { return x.t === def.table && x.k === k; });
-                var divergente = false;
-                try {
-                  var atual = findLocal(def, k);
-                  divergente = !atual || rowHash(def.toRow(atual, remoteU)) !== rowHash(def.toRow(local, remoteU));
-                } catch (e) {}
-                if (!meta || (remoteU && (!meta.u || remoteU > meta.u)) || (divergente && !pendenteLocal)) {
-                  var res = applyRemoteRow(def, local);
-                  if (res === false) return; /* lápide ou duplicado: não marca como visto */
-                  m.map[def.key][k] = { h: rowHash(def.toRow(local, remoteU)), u: remoteU || (meta && meta.u) || "" };
-                  changed = true;
-                }
-              });
-              /* Ordem de exibição (equipes/casas): a ordem do banco vale —
-                 ordena a lista local pela ordem que veio no pull, para a
-                 ordem convergir entre aparelhos em vez de cada um reenviar
-                 a sua (o que faria a ordem ficar pingando de um lado para
-                 o outro a cada ciclo). */
-              try {
-                if ((def.key === "teams" || def.key === "houses") && rows.length) {
-                  var ordemMap = {};
-                  rows.forEach(function (rrow) { ordemMap[String(rrow[def.keyCol])] = (typeof rrow.ordem === "number" ? rrow.ordem : 999); });
-                  var before = (def.key === "teams" ? (appState.teams || []).map(function (t) { return t.name; }).join("|") : (appState.houses || []).join("|"));
-                  if (def.key === "teams") {
-                    (appState.teams || []).sort(function (a, b) {
-                      var oa = (ordemMap[a.name] !== undefined ? ordemMap[a.name] : 999);
-                      var ob = (ordemMap[b.name] !== undefined ? ordemMap[b.name] : 999);
-                      return oa - ob;
-                    });
-                  } else {
-                    (appState.houses || []).sort(function (a, b) {
-                      var oa = (ordemMap[a] !== undefined ? ordemMap[a] : 999);
-                      var ob = (ordemMap[b] !== undefined ? ordemMap[b] : 999);
-                      return oa - ob;
-                    });
-                  }
-                  var after = (def.key === "teams" ? (appState.teams || []).map(function (t) { return t.name; }).join("|") : (appState.houses || []).join("|"));
-                  if (before !== after) changed = true;
-                }
-              } catch (e) { /* a ordenação nunca pode quebrar o pull */ }
-              /* Limpeza de cópias velhas (v17): se um item que este aparelho
-                 já tinha foi apagado do banco por outro aparelho, ele sai
-                 daqui também — senão, ao editar a cópia velha, o upsert o
-                 ressuscitaria no banco. Proteções (não mexer sem pensar):
-                 - só depois de um ciclo completo bem-sucedido (flag);
-                 - nunca o registro de lápides (só-crescente);
-                 - só quando o pull trouxe a tabela inteira (menos de 1000
-                   linhas; com o limite cheio pode haver mais fora da página);
-                 - só itens cuja chave está no mapa (já sincronizados ao
-                   banco alguma vez) e sem alteração pendente na outbox
-                   (um item criado/editado aqui entre o flush e o pull ainda
-                   não subiu — a fila prova isso e ele não pode sumir);
-                 - a remoção é só local: não enfileira DELETE (o banco já
-                   não tem a linha) e não gera lápide. */
-              try {
-                if (cicloCompletoOK && def.key !== "deleted" && rows.length < PULL_LIMIT) {
-                  var remoto = {};
-                  rows.forEach(function (rrow) { remoto[String(rrow[def.keyCol])] = true; });
-                  var mapa = m.map[def.key] || {};
-                  var pendentes = {};
-                  loadOutbox().forEach(function (x) { pendentes[x.t + "|" + x.k] = true; });
-                  def.list().slice().forEach(function (item) {
-                    var k = keyOf(def, item);
-                    if (mapa[k] && !remoto[k] && !pendentes[def.table + "|" + k]) {
-                      removeLocalRow(def, k);
-                      delete m.map[def.key][k];
-                      changed = true;
-                    }
-                  });
-                }
-              } catch (e) { /* a limpeza nunca pode quebrar o pull */ }
-              /* Reconcilia as lápides locais com as do banco: lápide que
-                 foi retirada (nome/equipe readicionado) não pode bloquear
-                 para sempre neste aparelho. Mantém só as com envio
-                 pendente na fila (ainda não subiram). */
-              try {
-                if (def.key === "deleted") {
-                  ensureDeleted();
-                  var pendDel = {};
-                  loadOutbox().forEach(function (x) { if (x.t === "ref_deleted" && x.op === "upsert") pendDel[x.k] = true; });
-                  var novo = {};
-                  Object.keys(appState.sbDeleted).forEach(function (c) { novo[c] = []; });
-                  rows.forEach(function (rrow) {
-                    if (!Array.isArray(novo[rrow.colecao])) novo[rrow.colecao] = [];
-                    if (novo[rrow.colecao].indexOf(String(rrow.chave)) < 0) novo[rrow.colecao].push(String(rrow.chave));
-                  });
-                  Object.keys(appState.sbDeleted).forEach(function (c) {
-                    (appState.sbDeleted[c] || []).forEach(function (ch) {
-                      if (pendDel[c + ":" + ch] && novo[c] && novo[c].indexOf(String(ch)) < 0) novo[c].push(String(ch));
-                    });
-                  });
-                  appState.sbDeleted = novo;
-                }
-              } catch (e) {}
-              saveMeta(m);
-            }, function () { todasOK = false; });
-          }, function () { todasOK = false; });
+    function removeLocal(type,key){
+      if(type==="order"){
+        ["cafe","almoco","janta"].forEach(function(meal){
+          appState.orders[meal]=(appState.orders[meal]||[]).filter(function(o){return String(o.id)!==key;});
         });
-      });
-      return chain.then(function () {
-        if (todasOK) { cicloCompletoOK = true; firstPullDone = true; /* primeiro ciclo completo: o pull passa a limpar cópias velhas */ }
-        /* Depois de baixar, enfileira o que estava só neste aparelho
-           (ex.: pedido lançado no aplicativo oficial antes do primeiro
-           pull de um aparelho recém-instalado — antes, se nada mudasse no
-           pull, esse pedido nunca entrava na fila e não subia). */
-        try { _refSbRawSave(); onLocalChange(); if (changed && !isPublicPage()) renderAll(); } catch (e) {}
-        var m = loadMeta(); m.lastPull = nowIso(); saveMeta(m);
-        return todasOK;
-      });
+      }else if(type==="history"){
+        appState.history=(appState.history||[]).filter(function(h){return String(h.id)!==key;});
+      }else if(type==="team"){
+        var members=[];
+        appState.teams=(appState.teams||[]).filter(function(t){
+          if(t.name===key){ members=t.members||[]; return false; } return true;
+        });
+        var sem=null;
+        appState.teams.forEach(function(t){ if(t.name==="Sem equipe") sem=t; });
+        if(!sem){ sem={name:"Sem equipe",members:[]}; appState.teams.push(sem); }
+        members.forEach(function(n){
+          if(!sem.members.some(function(m){return normName(m)===normName(n);})) sem.members.push(n);
+        });
+      }else if(type==="house"){
+        appState.houses=(appState.houses||[]).filter(function(h){return h!==key;});
+      }else if(type==="people"){
+        if(appState.peopleMeta) delete appState.peopleMeta[key];
+      }
     }
-    /* Devolve false quando a linha remota NÃO deve ser aplicada nem marcada
-       no mapa (lápide, ou duplicado mais novo que o pedido local). */
-    function applyRemoteRow(def, local) {
-      if (def.key === "orders") {
-        var k = keyOf(def, local);
-        if (isTombstoned("orders", k)) return false;
-        var meal = local.meal || "almoco";
-        if (!appState.orders[meal]) appState.orders[meal] = [];
-        var bucket = appState.orders[meal];
-        /* regra de um pedido por pessoa por refeição: fica o mais antigo.
-           Se o remoto for o mais novo, ele é um duplicado — apaga a linha
-           dele do banco (o local, mais antigo, é o que vale). */
-        var dupIdx = -1;
-        for (var i = 0; i < bucket.length; i++) {
-          var o = bucket[i];
-          if (o.id !== k && normName(o.name) === normName(local.name) && o.date && local.date && o.date === local.date) { dupIdx = i; break; }
+    function applyRecord(type,key,data){
+      if(type==="order"){
+        var meal=data.meal||"almoco";
+        if(!appState.orders[meal]) appState.orders[meal]=[];
+        var bucket=appState.orders[meal],dup=null;
+        bucket.forEach(function(o){
+          if(String(o.id)!==key&&orderDayStr(o)===data.date&&samePerson(o.name,data.name)) dup=o;
+        });
+        if(dup){
+          var tDup=new Date(dup.createdAt||0).getTime(),tNew=new Date(data.createdAt||0).getTime();
+          if(tNew>=tDup){ registrarExclusao("orders",key); return false; }
+          bucket.splice(bucket.indexOf(dup),1); registrarExclusao("orders",dup.id);
         }
-        if (dupIdx >= 0) {
-          var localDup = bucket[dupIdx];
-          var tLocal = new Date(localDup.createdAt || 0).getTime();
-          var tRemote = new Date(local.createdAt || 0).getTime();
-          if (tRemote >= tLocal) {
-            enqueueOutbox(def.table, k, "delete");
-            return false;
-          }
-          bucket.splice(dupIdx, 1);
-        }
-        var idx = -1;
-        for (var j = 0; j < bucket.length; j++) { if (bucket[j].id === k) { idx = j; break; } }
-        if (idx >= 0) bucket[idx] = local; else bucket.push(local);
-        /* Pessoal novo: pedido de quem nao esta em nenhuma equipe nao
-           pode ficar invisivel na grade — o nome entra em "Sem equipe"
-           (o pedido continua mantido, nada e apagado). */
-        try {
-          if (local.name && Array.isArray(appState.teams)) {
-            var emEquipe = appState.teams.some(function (t) {
-              return (t.members || []).some(function (n) { return samePerson(n, local.name); });
+        var idx=-1;
+        bucket.forEach(function(o,i){ if(String(o.id)===key) idx=i; });
+        if(idx>=0) bucket[idx]=data; else bucket.push(data);
+        try{
+          if(data.name&&!isNameDeleted(data.name)){
+            var exact=(appState.teams||[]).some(function(t){
+              return (t.members||[]).some(function(n){return normName(n)===normName(data.name);});
             });
-            if (!emEquipe) {
-              var sem = null;
-              appState.teams.forEach(function (t) { if (t.name === "Sem equipe") sem = t; });
-              if (!sem) { sem = { name: "Sem equipe", members: [] }; appState.teams.push(sem); }
-              if (!Array.isArray(sem.members)) sem.members = [];
-              sem.members.push(local.name);
+            if(!exact){
+              var variant=!!canonicalPersonName(data.name);
+              if(!variant||String(data.id).indexOf("ord-pub-")===0){
+                var sem=null;
+                (appState.teams||[]).forEach(function(t){ if(t.name==="Sem equipe") sem=t; });
+                if(!sem){ sem={name:"Sem equipe",members:[]}; appState.teams.push(sem); }
+                sem.members.push(data.name);
+                if(typeof syncEmployeesFromTeams==="function") syncEmployeesFromTeams();
+              }
             }
           }
-        } catch (e) {}
+        }catch(e){}
         return true;
       }
-      if (def.key === "history") {
-        var hk = keyOf(def, local);
-        if (isTombstoned("history", hk)) return false;
-        if (!Array.isArray(appState.history)) appState.history = [];
-        var hi = -1;
-        for (var h = 0; h < appState.history.length; h++) { if (appState.history[h].id === hk) { hi = h; break; } }
-        if (hi >= 0) appState.history[hi] = local; else appState.history.push(local);
+      if(type==="history"){
+        if(!Array.isArray(appState.history)) appState.history=[];
+        var hi=-1; appState.history.forEach(function(h,i){ if(String(h.id)===key) hi=i; });
+        if(hi>=0) appState.history[hi]=data; else appState.history.push(data);
         return true;
       }
-      if (def.key === "teams") {
-        var tk = keyOf(def, local);
-        /* Sem bloqueio por lápide aqui: ref_deleted é aplicado depois
-           neste mesmo pull e remove a equipe se a exclusão ainda vale.
-           Bloquear aqui impedia uma equipe recriada/resgatada de voltar. */
-        if (!Array.isArray(appState.teams)) appState.teams = [];
-        var ti = -1;
-        for (var t = 0; t < appState.teams.length; t++) { if (appState.teams[t].name === tk) { ti = t; break; } }
-        if (ti >= 0) appState.teams[ti] = { name: local.name, members: local.members || [] };
-        else appState.teams.push({ name: local.name, members: local.members || [] });
+      if(type==="team"){
+        if(!Array.isArray(appState.teams)) appState.teams=[];
+        var ti=-1; appState.teams.forEach(function(t,i){ if(t.name===key) ti=i; });
+        var team={name:data.name,members:data.members||[]};
+        if(ti>=0) appState.teams[ti]=team; else appState.teams.push(team);
+        if(typeof syncEmployeesFromTeams==="function") syncEmployeesFromTeams();
         return true;
       }
-      if (def.key === "people") {
-        var pk = keyOf(def, local);
-        if (isTombstoned("people", pk)) return false;
-        if (!appState.peopleMeta) appState.peopleMeta = {};
-        if (!local.house && !local.phone && !local.noBeans) delete appState.peopleMeta[pk];
-        else appState.peopleMeta[pk] = { house: local.house || "", phone: local.phone || "", noBeans: !!local.noBeans };
-        if (appState.peopleMeta[pk] && !appState.peopleMeta[pk].house && !appState.peopleMeta[pk].phone && !appState.peopleMeta[pk].noBeans) delete appState.peopleMeta[pk];
+      if(type==="people"){
+        if(!appState.peopleMeta) appState.peopleMeta={};
+        if(!data.house&&!data.phone&&!data.noBeans) delete appState.peopleMeta[key];
+        else appState.peopleMeta[key]={house:data.house||"",phone:data.phone||"",noBeans:!!data.noBeans};
         return true;
       }
-      if (def.key === "houses") {
-        var hk2 = keyOf(def, local);
-        if (isTombstoned("houses", hk2)) return false;
-        if (!Array.isArray(appState.houses)) appState.houses = [];
-        if (appState.houses.indexOf(hk2) < 0) appState.houses.push(hk2);
+      if(type==="house"){
+        if(!Array.isArray(appState.houses)) appState.houses=[];
+        if(appState.houses.indexOf(key)<0) appState.houses.push(key);
         return true;
       }
-      if (def.key === "menus") {
-        var mk = keyOf(def, local);
-        if (!appState.menus) appState.menus = {};
-        if (!appState.menuPhotos) appState.menuPhotos = {};
-        appState.menus[mk] = { dishes: local.dishes || [], sides: local.sides || [], standardDesc: local.standardDesc || "", cafeDesc: local.cafeDesc || "" };
-        appState.menuPhotos[mk] = local.photo || "";
+      if(type==="menu"){
+        if(!appState.menus) appState.menus={};
+        if(!appState.menuPhotos) appState.menuPhotos={};
+        appState.menus[key]={dishes:data.dishes||[],sides:data.sides||[],
+          standardDesc:data.standardDesc||"",cafeDesc:data.cafeDesc||""};
+        appState.menuPhotos[key]=data.photo||"";
         return true;
       }
-      if (def.key === "config") {
-        if (local.chave === "date") appState.date = (local.valor === undefined || local.valor === null) ? appState.date : String(local.valor);
-        else if (local.chave === "activeMeal") appState.activeMeal = local.valor || appState.activeMeal;
-        else if (local.chave === "reportMode") appState.reportMode = local.valor || appState.reportMode;
-        else if (local.chave === "clearedAt") appState.clearedAt = local.valor || appState.clearedAt;
-        else if (local.chave === "prevTotals" && local.valor && typeof local.valor === "object") appState.prevTotals = local.valor;
-        return true;
-      }
-      if (def.key === "deleted") {
-        /* Registro restaurado no banco DEPOIS da lapide (equipe/pedido
-           que voltou): a linha existe no banco neste pull, entao ela
-           vence — lapide velha de aparelho desatualizado nao apaga de
-           novo. A lapide sai daqui e do banco. */
-        try {
-          var rk2 = (window._remoteKeys || {})[local.colecao] || {};
-          if (rk2[String(local.chave)]) {
-            ensureDeleted();
-            if (Array.isArray(appState.sbDeleted[local.colecao])) {
-              appState.sbDeleted[local.colecao] = appState.sbDeleted[local.colecao].filter(function (c) { return String(c) !== String(local.chave); });
-            }
-            enqueueOutbox("ref_deleted", local.id, "delete");
-            return true;
-          }
-        } catch (e) {}
-        ensureDeleted();
-        if (!Array.isArray(appState.sbDeleted[local.colecao])) appState.sbDeleted[local.colecao] = [];
-        if (appState.sbDeleted[local.colecao].indexOf(local.chave) < 0) appState.sbDeleted[local.colecao].push(local.chave);
-        /* a exclusão propaga: tira o registro da lista local */
-        removeLocalRow({ key: local.colecao }, local.chave);
+      if(type==="prev"){
+        if(data.valor&&typeof data.valor==="object") appState.prevTotals=data.valor;
         return true;
       }
       return true;
     }
-    /* Espelho do applyRemoteRow, para a limpeza de cópias velhas no pull
-       (v17): tira do estado local o item com a chave, sem tocar no banco.
-       Sem ramo para "deleted": o registro de lápides é só-crescente e
-       nunca é removido por aqui. */
-    function removeLocalRow(def, key) {
-      if (def.key === "orders") {
-        ["cafe", "almoco", "janta"].forEach(function (meal) {
-          if (!Array.isArray(appState.orders[meal])) return;
-          var i = -1;
-          for (var q = 0; q < appState.orders[meal].length; q++) { if (appState.orders[meal][q].id === key) { i = q; break; } }
-          if (i >= 0) appState.orders[meal].splice(i, 1);
-        });
-        return;
-      }
-      if (def.key === "history") {
-        if (!Array.isArray(appState.history)) return;
-        var hi = -1;
-        for (var h = 0; h < appState.history.length; h++) { if (appState.history[h].id === key) { hi = h; break; } }
-        if (hi >= 0) appState.history.splice(hi, 1);
-        return;
-      }
-      if (def.key === "teams") {
-        if (!Array.isArray(appState.teams)) return;
-        var ti = -1, members = [];
-        for (var t = 0; t < appState.teams.length; t++) { if (appState.teams[t].name === key) { ti = t; members = appState.teams[t].members || []; break; } }
-        if (ti < 0) return;
-        appState.teams.splice(ti, 1);
-        /* como no removeTeam do aplicativo: os nomes vão para "Sem equipe" */
-        var sem = null;
-        for (var s = 0; s < appState.teams.length; s++) { if (appState.teams[s].name === "Sem equipe") { sem = appState.teams[s]; break; } }
-        if (!sem) { sem = { name: "Sem equipe", members: [] }; appState.teams.push(sem); }
-        members.forEach(function (n) {
-          var exists = false;
-          (sem.members || []).forEach(function (m) { if (String(m).toLowerCase() === String(n).toLowerCase()) exists = true; });
-          if (!exists) sem.members.push(n);
-        });
-        return;
-      }
-      if (def.key === "people") {
-        if (!appState.peopleMeta) return;
-        delete appState.peopleMeta[key];
-        return;
-      }
-      if (def.key === "names") {
-        /* nome excluído sai de todas as equipes (pedidos ficam) */
-        var nk = String(key);
-        (appState.teams || []).forEach(function (t) {
-          t.members = (t.members || []).filter(function (n) {
-            var x = String(n || "").trim().toLowerCase();
-            try { x = x.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) {}
-            return x !== nk;
+    function pull(){
+      return req("ref_config?select=chave,valor&chave=like."+encodeURIComponent("v21|*")+"&limit=1000",{method:"GET"})
+        .then(function(r){ return r.ok?r.json():null; })
+        .then(function(rows){
+          if(!Array.isArray(rows)) return false;
+          var meta=loadMeta(),dirty=loadDirty(),changed=false;
+          var pend={}; loadOutbox().forEach(function(x){ pend[x.k]=x; });
+          var nameDels=[];
+          rows.sort(function(a,b){
+            function rank(x){ return x.chave.indexOf("v21|team|")===0?0:(x.chave.indexOf("v21|nameDel|")===0?2:1); }
+            return rank(a)-rank(b);
           });
-        });
-        try { if (typeof syncEmployeesFromTeams === "function") syncEmployeesFromTeams(); } catch (e) {}
-        return;
-      }
-      if (def.key === "houses") {
-        if (!Array.isArray(appState.houses)) return;
-        var hx = appState.houses.indexOf(key);
-        if (hx >= 0) appState.houses.splice(hx, 1);
-        /* como no removeHouse do aplicativo: as pessoas ficam sem casa */
-        if (appState.peopleMeta) {
-          Object.keys(appState.peopleMeta).forEach(function (pk) {
-            var pm = appState.peopleMeta[pk];
-            if (pm && pm.house === key) delete pm.house;
-            if (pm && !pm.house && !pm.phone && !pm.noBeans) delete appState.peopleMeta[pk];
+          /* ordem das equipes do banco */
+          var teamOrder={};
+          rows.forEach(function(row){
+            if(row.chave.indexOf("v21|team|")===0&&row.valor&&row.valor.d)
+              teamOrder[row.valor.d.name]=(typeof row.valor.d.ordem==="number"?row.valor.d.ordem:999);
           });
-        }
-        return;
-      }
+          rows.forEach(function(row){
+            var rk=row.chave.slice(4),valor=row.valor||{};
+            var parts=rk.split("|"),type=parts[0],key=parts.slice(1).join("|");
+            var base=meta.map[rk],remoteU=valor.u||"",isPend=!!pend[rk];
+            var dirtyAt=dirty[type]||"";
+            if(isPend&&dirtyAt&&dirtyAt>remoteU) return;
+            if(isPend&&!base&&!valor.del) return;
+            if(base&&base.u&&remoteU&&remoteU<=base.u&&!!valor.del===!!base.del){
+              var recs=localRecords();
+              if(!isPend&&(!recs[rk]||hash(recs[rk].data)!==base.h)){
+                if(!valor.del){ if(applyRecord(type,key,valor.d)) changed=true; }
+                else { removeLocal(type,key); changed=true; }
+              }
+              return;
+            }
+            if(type==="nameDel"&&!valor.del){
+              nameDels.push({key:key,u:remoteU,rk:rk});
+              meta.map[rk]={h:hash(valor.d||{}),u:remoteU,del:false}; return;
+            }
+            if(valor.del){
+              removeLocal(type,key); changed=true;
+              meta.map[rk]={h:"",u:remoteU,del:true}; return;
+            }
+            if(applyRecord(type,key,valor.d)!==false){
+              meta.map[rk]={h:hash(valor.d),u:remoteU,del:false}; changed=true;
+              if(isPend) dequeue(rk);
+            }
+          });
+          ensureDeleted();
+          nameDels.forEach(function(nd){
+            var teamNewer=false,present=false;
+            (appState.teams||[]).forEach(function(t){
+              if((t.members||[]).some(function(n){return normName(n)===nd.key;})){
+                present=true;
+                var tm=meta.map["team|"+t.name];
+                if(tm&&tm.u&&tm.u>nd.u) teamNewer=true;
+              }
+            });
+            if(present&&teamNewer){
+              req("ref_config?chave=eq."+encodeURIComponent("v21|"+nd.rk),{method:"DELETE",headers:{Prefer:"return=minimal"}}).catch(function(){});
+              appState.sbDeleted.names=appState.sbDeleted.names.filter(function(k){return k!==nd.key;});
+              delete meta.map[nd.rk];
+              return;
+            }
+            if(appState.sbDeleted.names.indexOf(nd.key)<0) appState.sbDeleted.names.push(nd.key);
+            (appState.teams||[]).forEach(function(t){
+              t.members=(t.members||[]).filter(function(n){return normName(n)!==nd.key;});
+            });
+            if(present) changed=true;
+          });
+          /* cadastro unico: curto+completo viram um (completo oficial) */
+          try{ if(typeof dedupeAllPeople==="function") dedupeAllPeople(); }catch(e){}
+          (appState.teams||[]).sort(function(a,b){
+            var oa=teamOrder[a.name]!==undefined?teamOrder[a.name]:999;
+            var ob=teamOrder[b.name]!==undefined?teamOrder[b.name]:999;
+            return oa-ob;
+          });
+          if(typeof syncEmployeesFromTeams==="function") syncEmployeesFromTeams();
+          saveMeta(meta);
+          firstPullDone=true;
+          return rescueOldOrders().then(function(rescued){
+            try{ rawSave(); }catch(e){}
+            if((changed||rescued)&&!isPublicPage()) renderAll();
+            onLocalChange();
+            return true;
+          });
+        }).catch(function(){ return false; });
     }
-
-    /* ---------------- ciclo completo ---------------- */
-    var flushTimer = null;
-    function scheduleFlush() {
-      if (flushTimer) return;
-      flushTimer = setTimeout(function () { flushTimer = null; cycle(false); }, 2000);
+    function rescueOldOrders(){
+      return req("ref_orders?select=*&date=eq."+encodeURIComponent(todayStr())+"&limit=500",{method:"GET"})
+        .then(function(r){ return r.ok?r.json():[]; })
+        .then(function(rows){
+          if(!Array.isArray(rows)) return false;
+          var changed=false,meta=loadMeta(),tombs=loadTombs();
+          rows.forEach(function(r){
+            var rk="order|"+r.id;
+            if(meta.map[rk]||tombs[rk]) return;
+            if(appState.sbDeleted&&(appState.sbDeleted.orders||[]).indexOf(String(r.id))>=0) return;
+            var o={id:String(r.id),meal:r.meal||"almoco",date:r.date,name:r.name||"",dish:r.dish||"",
+              sides:r.sides||[],size:r.size||"",obs:r.obs||"",kind:r.kind||"marmita",
+              noBeans:!!r.no_beans,house:r.house||"",createdAt:r.created_at||""};
+            if(applyRecord("order",o.id,o)!==false){ enqueue(rk,"upsert"); changed=true; }
+          });
+          return changed;
+        }).catch(function(){ return false; });
     }
-    function cycle(manual) {
-      if (syncState.running) return;
-      if (!booted) { setStatus(); return; }
-      if (typeof navigator !== "undefined" && navigator.onLine === false) { setStatus(); return; }
-      /* Na página pública do link, só envia a fila (o pedido que a pessoa
-         acabou de fazer); o pull não roda lá, para não mexer na página. */
-      if (isPublicPage()) {
-        syncState.running = true; setStatus();
-        flushOutbox().then(function (flushed) {
-          syncState.running = false;
-          if (flushed) { var m = loadMeta(); m.lastOk = nowIso(); saveMeta(m); }
-          else syncState.lastError = nowIso();
-          setStatus();
-        }).catch(function () { syncState.running = false; syncState.lastError = nowIso(); setStatus(); });
-        return;
-      }
-      syncState.running = true; setStatus();
-      flushOutbox().then(function (flushed) {
-        if (!flushed) { syncState.running = false; syncState.lastError = nowIso(); setStatus(); return; }
-        return pullAll().then(function () {
-          syncState.running = false; syncState.lastError = null;
-          var m = loadMeta(); m.lastOk = nowIso(); saveMeta(m);
-          setStatus();
-        });
-      }).catch(function () {
-        syncState.running = false; syncState.lastError = nowIso(); setStatus();
+    var cycleTimer=null;
+    function scheduleCycle(){
+      if(cycleTimer) return;
+      cycleTimer=setTimeout(function(){ cycleTimer=null; cycle(); },1200);
+    }
+    function cycle(){
+      if(running||!booted) return Promise.resolve(false);
+      if(typeof navigator!=="undefined"&&navigator.onLine===false){ setStatus(); return Promise.resolve(false); }
+      running=true; setStatus();
+      var work=isPublicPage()?flush():pull().then(function(ok){
+        if(!ok) return false;
+        return flush();
       });
-      if (manual) { /* o botão só dispara o ciclo; o texto do indicador mostra o resultado */ }
+      return work.then(function(ok){
+        running=false;
+        if(ok){ var m=loadMeta(); m.lastOk=nowIso(); saveMeta(m); lastError=null; }
+        else lastError=nowIso();
+        setStatus();
+        return ok;
+      }).catch(function(){ running=false; lastError=nowIso(); setStatus(); return false; });
     }
-
-    /* ---------------- ligar tudo sem tocar no resto do aplicativo ---------------- */
-    var _refSbRawSave = saveState; /* guardar o saveState com o gancho do Drive */
-    var _refSbRawLoad = loadState;
-    window.saveState = function () { _refSbRawSave(); onLocalChange(); };
-    window.loadState = function () { _refSbRawLoad(); booted = true; onLocalChange(); };
-    /* A exclusão intencional grava a lápide antes do saveState: os
-       handlers do aplicativo (deleteOrder, clearOrdersEverywhere,
-       saveEmployeesList, saveHouses) chamam esta função global. */
-    window.__refSbRegistrar = sbRegistrarExclusao;
-    window.__refSbCycle = function () { cycle(false); };
-    /* Gancho de teste (Node + vm): não afeta o aplicativo. */
-    window.__refSbTest = {
-      TABLES: TABLES, loadMeta: loadMeta, loadOutbox: loadOutbox,
-      onLocalChange: onLocalChange, flushOutbox: flushOutbox, pullAll: pullAll,
-      cycle: cycle, registrar: sbRegistrarExclusao, setStatus: setStatus,
-      isPublicPage: isPublicPage, getBooted: function () { return booted; },
-      getCicloCompletoOK: function () { return cicloCompletoOK; }
-    };
-    var btn = el("btnRefSbSyncNow");
-    if (btn) { btn.addEventListener("click", function () { cycle(true); }); }
-    if (typeof window !== "undefined") {
-      window.addEventListener("online", function () { cycle(false); });
-      window.addEventListener("offline", function () { setStatus(); });
-      document.addEventListener("visibilitychange", function () { if (!document.hidden) cycle(false); });
-    }
-    setInterval(function () { cycle(false); }, 60000);
+    window.__refSbCycle=function(){ return cycle(); };
+    var rawSave=saveState,rawLoad=loadState;
+    window.saveState=function(){ rawSave(); onLocalChange(); };
+    window.loadState=function(){ rawLoad(); booted=true; onLocalChange(); cycle(); };
+    window.__refSbTest={pull:pull,flush:flush,cycle:cycle,onLocalChange:onLocalChange,
+      localRecords:localRecords,loadMeta:loadMeta,loadOutbox:loadOutbox,
+      registrar:registrarExclusao,getFirstPull:function(){return firstPullDone;}};
+    var btn=el("btnRefSbSyncNow");
+    if(btn) btn.addEventListener("click",function(){ cycle(); });
+    window.addEventListener("online",function(){ cycle(); });
+    window.addEventListener("offline",function(){ setStatus(); });
+    document.addEventListener("visibilitychange",function(){ if(!document.hidden) cycle(); });
+    setInterval(function(){ cycle(); },60000);
     setStatus();
-    /* Primeira passada só depois que o aplicativo carregar o estado local
-       (o loadState do aplicativo roda no DOMContentLoaded, antes deste
-       listener, que foi registrado depois). Antes disso o appState ainda
-       é o padrão do arquivo — enfileirar aquilo subiria cardápio e nomes
-       de exemplo para o banco. */
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", function () {
-        if (!isPublicPage()) { onLocalChange(); cycle(false); }
-      });
-    } else if (!isPublicPage()) {
-      onLocalChange(); cycle(false);
-    }
-  } catch (e) { /* a sincronização nunca pode quebrar o aplicativo */ }
+    if(document.readyState!=="loading"&&!isPublicPage()){ booted=true; cycle(); }
+  }catch(e){ /* sincronizacao nunca quebra o aplicativo */ }
 })();
 </script>
 
