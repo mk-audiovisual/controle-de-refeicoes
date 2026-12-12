@@ -840,7 +840,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
     <!-- Sincronização com o banco de dados (Supabase): roda em paralelo
          com o Google Drive, que continua como reserva até testar. -->
     <div id="refSbBar" class="max-w-7xl mx-auto px-4 pb-4 text-center">
-      <span id="refSbStatus" class="text-[11px] text-slate-500"></span>
+      <span id="refSbStatus" class="text-[11px] text-slate-500"></span> <span class="text-[11px] text-slate-400">v25</span>
       <span class="inline-flex gap-3 ml-1">
         <button id="btnRefSbSyncNow" type="button" class="text-[11px] font-bold text-slate-500 hover:text-slate-600 underline cursor-pointer">Sincronizar agora</button>
       </span>
@@ -1197,7 +1197,10 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             prevTotals: { cafe: 0, almoco: 0, janta: 0 },
             // WhatsApp do restaurante (Bar e Restaurante Cabeção): o pedido
             // vai direto para este número; editável no cartão do WhatsApp.
-            restaurantPhone: '5512991828275'
+            restaurantPhone: '5512991828275',
+            // Data (dd/mm/aaaa) de quando cada cardapio foi definido.
+            // Cardapio de ontem NUNCA vira cardapio de hoje sozinho.
+            menuDates: {}
         };
 
         let selectedDish = '';
@@ -1513,7 +1516,9 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             if(!confirm("A janta já tem um cardápio próprio. Substituir pelo cardápio do almoço?")) return;
           }
           copyLunchMenuToDinner();
-          if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu');
+          if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu:janta');
+          if(!appState.menuDates) appState.menuDates = {};
+          appState.menuDates.janta = todayStr();
           saveState();
           closeMenuModal();
           renderAll();
@@ -1578,6 +1583,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                         if (parsed.peopleMeta && typeof parsed.peopleMeta === 'object') appState.peopleMeta = parsed.peopleMeta;
                         if (parsed.prevTotals && typeof parsed.prevTotals === 'object') appState.prevTotals = parsed.prevTotals;
                         if (typeof parsed.restaurantPhone === 'string') appState.restaurantPhone = parsed.restaurantPhone;
+                        if (parsed.menuDates && typeof parsed.menuDates === 'object') appState.menuDates = parsed.menuDates;
                         if (parsed.sbDeleted && typeof parsed.sbDeleted === 'object') appState.sbDeleted = parsed.sbDeleted;
                         if (Array.isArray(parsed.teams) && parsed.teams.length > 0) {
                             appState.teams = parsed.teams;
@@ -3269,6 +3275,9 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
                 copiedToDinner = copyLunchMenuToDinner();
             }
 
+            if(!appState.menuDates) appState.menuDates = {};
+            appState.menuDates[meal] = todayStr();
+            if(copiedToDinner) appState.menuDates.janta = todayStr();
             if (typeof window.__refV21Dirty === 'function') { window.__refV21Dirty('menu:' + meal); if(copiedToDinner) window.__refV21Dirty('menu:janta'); }
             saveState();
             try { if (typeof window.__refSbCycle === 'function') window.__refSbCycle(); } catch(e) {}
@@ -3886,7 +3895,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
               cv.getContext("2d").drawImage(img,0,0,w,h);
               if(!appState.menuPhotos) appState.menuPhotos = { cafe:"", almoco:"", janta:"" };
               appState.menuPhotos[appState.activeMeal] = cv.toDataURL("image/jpeg", 0.8);
-              if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu:' + appState.activeMeal); saveState(); try { if (typeof window.__refSbCycle === 'function') window.__refSbCycle(); } catch(e) {} showMenuPhotoPreview(); showToast("Foto do cardápio adicionada.");
+              if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu:' + appState.activeMeal); if(!appState.menuDates) appState.menuDates={}; appState.menuDates[appState.activeMeal]=todayStr(); saveState(); try { if (typeof window.__refSbCycle === 'function') window.__refSbCycle(); } catch(e) {} showMenuPhotoPreview(); showToast("Foto do cardápio adicionada.");
             };
             img.src = e.target.result;
           };
@@ -3899,7 +3908,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         }
         function removeMenuPhoto(){
           if(appState.menuPhotos) appState.menuPhotos[appState.activeMeal] = "";
-          if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu:' + appState.activeMeal); saveState(); try { if (typeof window.__refSbCycle === 'function') window.__refSbCycle(); } catch(e) {} showMenuPhotoPreview(); showToast("Foto do cardápio removida.");
+          if (typeof window.__refV21Dirty === 'function') window.__refV21Dirty('menu:' + appState.activeMeal); if(!appState.menuDates) appState.menuDates={}; appState.menuDates[appState.activeMeal]=todayStr(); saveState(); try { if (typeof window.__refSbCycle === 'function') window.__refSbCycle(); } catch(e) {} showMenuPhotoPreview(); showToast("Foto do cardápio removida.");
         }
         function encodeOrderPayload(obj){
           var s = unescape(encodeURIComponent(JSON.stringify(obj)));
@@ -4351,6 +4360,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
            no dia novo, e o de hoje desce oficial ao abrir. */
         var hasMenu = meal==="cafe" ? !!(m.standardDesc||dishes.length) : dishes.length>0;
         if(!hasMenu) return;
+        /* v25: cardapio com data conhecida diferente de hoje nao e
+           carimbado como de hoje. Sem data (aparelho de antes da v25)
+           so sobe se houver edicao explicita (canPush). */
+        var mDate=(appState.menuDates&&appState.menuDates[meal])||"";
+        if(mDate&&mDate!==todayStr()) return;
         var mkey=meal+"|"+todayStr();
         out["menu|"+mkey]={type:"menu",key:mkey,data:{meal:meal,date:todayStr(),dishes:dishes,sides:m.sides||[],
           standardDesc:m.standardDesc||"",cafeDesc:m.cafeDesc||"",
@@ -4366,7 +4380,12 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
     }
     function canPush(recKey,rec,meta){
       if(rec.type==="order"||rec.type==="history"||rec.type==="nameDel") return true;
-      if(meta.map[recKey]) return true;
+      /* v25 CAUSA RAIZ: antes, ter baseline no meta autorizava empurrar
+         qualquer diferenca local. Aparelho/aba com dado velho (ou estado
+         que nao salvou) reempurrava cardapio/nomes antigos com carimbo
+         NOVO por cima do oficial, e o pull nao curava porque o item
+         estava pendente. Agora cardapio/equipes/pessoas/casas/config/
+         totais SO sobem com edicao explicita (dirty) neste aparelho. */
       var dirty=loadDirty();
       if(dirty[rec.type]) return true;
       if(rec.type==="menu"&&rec.data&&dirty["menu:"+rec.data.meal]) return true;
@@ -4444,7 +4463,16 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
     function flush(){
       loadDirtySnapshot=loadDirty();
       var items=loadOutbox().slice();
-      if(!items.length) return Promise.resolve(true);
+      if(!items.length){
+        /* v25: sem fila, edicao ja esta no banco (hash igual ao meta).
+           Limpa o dirty para ele nao autorizar empurrar dado velho depois. */
+        try{
+          var dNow=loadDirty(),dBefore=loadDirtySnapshot||{};
+          Object.keys(dBefore).forEach(function(k){ if(dNow[k]===dBefore[k]) delete dNow[k]; });
+          lsSet(DIRTY_KEY,dNow);
+        }catch(e){}
+        return Promise.resolve(true);
+      }
       var recs=localRecords(),meta=loadMeta(),tombs=loadTombs();
       var chain=Promise.resolve(true);
       items.forEach(function(entry){
@@ -4539,7 +4567,12 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             });
             if(!exact){
               var variant=!!canonicalPersonName(data.name);
-              if(!variant||String(data.id).indexOf("ord-pub-")===0){
+              /* v25: grafia variante de quem ja esta cadastrado NAO
+                 entra no cadastro unico (pedido fica como veio). Antes
+                 o pedido do link cadastrava o nome completo, o dedupe
+                 apagava o nome curto que o usuario colocou e registrava
+                 exclusao dele. Nome realmente novo continua entrando. */
+              if(!variant){
                 var sem=null;
                 (appState.teams||[]).forEach(function(t){ if(t.name==="Sem equipe") sem=t; });
                 if(!sem){ sem={name:"Sem equipe",members:[]}; appState.teams.push(sem); }
@@ -4594,6 +4627,8 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
         appState.menus[mealKey]={dishes:incomingDishes,sides:data.sides||[],
           standardDesc:data.standardDesc||"",cafeDesc:data.cafeDesc||""};
         appState.menuPhotos[mealKey]=data.photo||"";
+        if(!appState.menuDates) appState.menuDates={};
+        appState.menuDates[mealKey]=menuDate||todayStr();
         return true;
       }
       if(type==="prev"){
@@ -4619,6 +4654,22 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             function rank(x){ return x.chave.indexOf("v21|team|")===0?0:(x.chave.indexOf("v21|nameDel|")===0?2:1); }
             return rank(a)-rank(b);
           });
+          /* v25 CAUSA RAIZ (cardapio da janta voltando ao antigo):
+             existem registros legados SEM data (v21|menu|janta etc., do
+             formato anterior) com o cardapio padrao antigo. Como o
+             carimbo deles era de hoje, o pull reaplicava o legado a
+             CADA ciclo por cima do cardapio real datado, e o
+             onLocalChange reempurrava o antigo no registro datado com
+             carimbo novo. Usuario colocava o real e voltava o antigo.
+             Agora: havendo registro datado de hoje da refeicao, o
+             legado daquela refeicao e ignorado por completo. */
+          var datedMenuToday={};
+          rows.forEach(function(row){
+            if(row.chave.indexOf("v21|menu|")===0&&row.valor&&!row.valor.del){
+              var mp=row.chave.slice("v21|menu|".length).split("|");
+              if(mp.length===2&&mp[1]===todayStr()) datedMenuToday[mp[0]]=true;
+            }
+          });
           /* ordem das equipes do banco */
           var teamOrder={};
           rows.forEach(function(row){
@@ -4630,7 +4681,11 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
             var parts=rk.split("|"),type=parts[0],key=parts.slice(1).join("|");
             var base=meta.map[rk],remoteU=valor.u||"",isPend=!!pend[rk];
             var dirtyAt=dirty[type]||dirty[type+":"+String(key).split("|")[0]]||"";
-            if(isPend&&dirtyAt&&dirtyAt>remoteU) return;
+            if(type==="menu"&&String(key).indexOf("|")<0&&datedMenuToday[String(key)]) return;
+            /* v25: edicao explicita local mais nova que o registro do
+               banco nao e sobrescrita pelo pull, mesmo se o registro
+               remoto for de outra chave da mesma refeicao/tipo (legado). */
+            if(dirtyAt&&dirtyAt>remoteU&&(isPend||type==="menu"||type==="team")) return;
             if(isPend&&!base&&!valor.del) return;
             if(base&&base.u&&remoteU&&remoteU<=base.u&&!!valor.del===!!base.del){
               var recs=localRecords();
@@ -4660,6 +4715,13 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
               if(isPend) dequeue(rk);
             }
           });
+          /* v25: banco sem nenhuma equipe (primeira instalacao): o
+             cadastro local sobe uma vez. Com equipes no banco, so
+             edicao explicita empurra (canPush). */
+          try{
+            var hasTeamRow=rows.some(function(r){ return r.chave.indexOf("v21|team|")===0&&r.valor&&!r.valor.del; });
+            if(!hasTeamRow&&(appState.teams||[]).length) markDirty("team");
+          }catch(e){}
           ensureDeleted();
           nameDels.forEach(function(nd){
             var teamNewer=false,present=false;
